@@ -131,7 +131,7 @@ is a summary only.
 | Seamarks | OpenSeaMap | CC BY-SA 2.0 |
 | Seabed substrate (Europe) | EMODnet Geology | CC BY 4.0 |
 | Seagrass (Europe) | EMODnet Seabed Habitats, seagrass cover 2025, cut into tiles on the project's data host; its Caribbean part (CC BY-NC) left out | CC BY 4.0 |
-| Maritime zones | Marine Regions (Flanders Marine Institute, VLIZ) | CC BY 4.0; not for legal or navigational use |
+| Maritime zones | Marine Regions (Flanders Marine Institute, VLIZ) | CC BY 4.0; for scientific, educational and research purposes only; not for legal, economic (the exploration of natural resources) or navigational use |
 | Wrecks, cables, pipelines, offshore installations, wind farms, military and protected areas | EMODnet Human Activities (wrecks: UKHO) | CC BY 4.0 |
 | Vessel density (Europe) | EMODnet Human Activities | EMODnet open data, attribution requested |
 | Vessel density (world) | World Bank Group and IMF, Global Shipping Traffic Density | CC BY 4.0 |

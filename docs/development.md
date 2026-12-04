@@ -110,6 +110,17 @@ Two things are the project's own and need replacing in a copy:
     them, where a service's white is cleared (needs about 4 GB of memory).
 - **The preview.** `tools/preview.mjs` takes `site/preview.jpg` again (the
   README's picture and shared links'), after a change to what the page shows.
+- **A new dataset on the data host**, in this order, so the site never asks for
+  what is not there:
+  1. a build tool in `tools/` writing one folder, named by its release
+     (`name-2026/`, `name-2026-12/`): never replaced in place, a refresh is a
+     new folder;
+  2. its address in `site/catalog.js`, and the same address in `DATA_HOST`
+     there, with its kind (a unit test fails while it is missing; the weekly
+     data check then asks for it);
+  3. the folder uploaded, as the data host's own notes say (cached a year,
+     immutable), and its path added to the host's rate-limit rule;
+  4. the smoke test run against the real host, then the change merged.
 
 A copy that adds a host adds it to `site/hosts.js` and runs `npm run vendor`
 (the security policy and the preloads are written from it: architecture.md,

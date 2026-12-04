@@ -150,3 +150,13 @@ test('the isobaths\' pictures: what lies between the depth sources and the isoba
   assert.deepEqual(between.filter((it) => !SEA_PICTURES.includes(it) && group[it] !== 'data' && it !== 'seagrass'), []);
   assert.deepEqual(SEA_PICTURES.filter((it) => !between.includes(it)), []);
 });
+
+test('every address on our data host is in DATA_HOST, which the weekly data check reads: none forgotten', async () => {
+  const { HOSTS } = await import('../../site/hosts.js');
+  const catalog = await import('../../site/catalog.js'), { COVERAGE } = await import('../../site/ortho.js');
+  const listed = new Set([...catalog.DATA_HOST.map((d) => d.url), COVERAGE]); // the coverage: checked country by country
+  const onHost = Object.entries(catalog).filter(([, v]) => typeof v === 'string' && v.startsWith(HOSTS.geodata));
+  assert.ok(onHost.length >= 6);
+  for (const [name, url] of onHost) assert.ok(listed.has(url), `catalog.js ${name} (${url}) is not in DATA_HOST`);
+  for (const d of catalog.DATA_HOST) assert.ok(['zarr', 'tiles'].includes(d.kind) && d.name, `${d.url}: a name and a kind the check knows`);
+});

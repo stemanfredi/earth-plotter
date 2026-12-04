@@ -109,6 +109,16 @@ export const SEAGRASS_ZOOMS = [7, 13]; // the zooms its tiles exist at; above, t
 // zoom of them, magnified above. One layer, "breakwaters": areas and lines, property k (breakwater, groyne)
 export const BREAKWATERS = `${HOSTS.geodata}/breakwaters-2026-12`;
 export const BREAKWATERS_Z = 12;
+// Every dataset the page reads from our data host, once: the weekly data check (tools/data-check.mjs)
+// asks each for what the page reads first, so a folder renamed, not uploaded or deleted is seen within
+// a week, and a unit test (catalog.test.mjs) fails if an address on the host is missing here. kind:
+// 'zarr', a store (its description and a chunk); 'tiles', index-listed tiles (the index and a tile
+// it lists). The national imagery's coverage (ortho.js COVERAGE) is checked country by country there
+export const DATA_HOST = [
+  { name: 'GEBCO depths', url: GEBCO, kind: 'zarr' }, { name: 'GEBCO depth sources', url: GEBCO_TID, kind: 'zarr' },
+  { name: 'EMODnet depths', url: EMODNET, kind: 'zarr' }, { name: 'EMODnet depth sources', url: EMODNET_SOURCE, kind: 'zarr' },
+  { name: 'Seagrass', url: SEAGRASS, kind: 'tiles' }, { name: 'Breakwaters', url: BREAKWATERS, kind: 'tiles' },
+];
 export const SEAGRASS_CLASSES = [
   { c: 'posidonia', label: 'Posidonia oceanica', colour: '#1e6b3a' },
   { c: 'matte', label: 'Dead Posidonia (matte)', colour: '#a08a5e' },

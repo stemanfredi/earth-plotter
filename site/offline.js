@@ -18,7 +18,7 @@ import { startClipWorker } from './clip.js';
 
 // the map's sources an area keeps (style.js): without a connection, theirs fail only beyond the
 // saved areas, which is no fault to mark
-export const KEPT_SOURCES = new Set(['omt', 'dem', 'dem-sea', 'contours', 'isobaths', 'seamarks']);
+export const KEPT_SOURCES = new Set(['omt', 'dem', 'dem-sea', 'contours', 'isobaths', 'seamarks', 'breakwaters']);
 // OpenFreeMap's terms for an offline download: at most 3,000 tiles or 50 MB
 export const BASE_TILES = 3000;
 const BASE_BYTES = 50e6;
@@ -149,7 +149,9 @@ async function saveArea({ bounds, from, top, name, signal, progress = () => {} }
     ];
     // the breakwaters and groynes (our own tiles, one zoom, magnified above): its index, and of its tiles in
     // the area those it lists (none where there are none), once the area reaches their zoom
-    const listed = top < BREAKWATERS_Z ? [] : (await (await get(`${BREAKWATERS}/index.json`)).json()).tiles[BREAKWATERS_Z] ?? [];
+    // (tried a second time, as every file is: a moment's failure does not stop the save)
+    const index = () => get(`${BREAKWATERS}/index.json`).then((r) => r.json());
+    const listed = top < BREAKWATERS_Z ? [] : (await index().catch((err) => { if (signal?.aborted) throw err; return index(); })).tiles[BREAKWATERS_Z] ?? [];
     const has = new Set(listed.filter((_, k) => !(k % 2)).map((x, k) => `${x}/${listed[2 * k + 1]}`));
     const breakwaters = top < BREAKWATERS_Z ? [] : tilesIn(bounds, BREAKWATERS_Z).filter(([, x, y]) => has.has(`${x}/${y}`)).map(([z, x, y]) => () => get(`${BREAKWATERS}/${z}/${x}/${y}.pbf`));
     const total = base.length + seamarks.length + elevation.length + breakwaters.length;

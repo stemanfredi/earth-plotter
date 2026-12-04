@@ -42,15 +42,16 @@ export async function download(dir) {
   writeFileSync(`${file}.part`, text);
   renameSync(`${file}.part`, file); // named when whole
   // which planet the index was built from: its name says the planet file ("planet-260921.osm.pbf")
-  const stats = await (await fetch(`${QLEVER}?cmd=stats`, { headers: { 'user-agent': AGENT } })).json().catch(() => ({}));
+  // (the rows are kept by now: a failure here leaves the date unknown, not the download failed)
+  const stats = await fetch(`${QLEVER}?cmd=stats`, { headers: { 'user-agent': AGENT } }).then((s) => s.json()).catch(() => ({}));
   const planet = /planet-(\d\d)(\d\d)(\d\d)\.osm\.pbf/.exec(stats['name-index'] || '');
   writeFileSync(join(dir, 'qlever.json'), JSON.stringify({ fetched: new Date().toISOString(), planet: planet ? `20${planet[1]}-${planet[2]}-${planet[3]}` : null, index: stats['name-index'] ?? null }));
   console.log(`${text.split('\n').length - 2} rows; the planet of ${planet ? `20${planet[1]}-${planet[2]}-${planet[3]}` : 'an unknown date'}`);
 }
 
 // ---- from QLever's rows to features ---------------------------------------------------------------
-// a WKT geometry as GeoJSON's: points, lines, polygons and their multi forms, and a collection's
-// lines and polygons (a relation whose ways do not close); null for anything else
+// a WKT geometry as GeoJSON's: lines, polygons and their multi forms; null for a point. A collection
+// (a relation whose ways do not close) is not one geometry: geometriesOf
 export function geometryOf(wkt) {
   const m = /^\s*([A-Z]+)\s*(.*)$/s.exec(wkt);
   if (!m) return null;
@@ -67,22 +68,32 @@ export function geometryOf(wkt) {
   if (type === 'POLYGON') return { type: 'Polygon', coordinates: parts(inner).map(line) };
   if (type === 'MULTILINESTRING') return { type: 'MultiLineString', coordinates: parts(inner).map(line) };
   if (type === 'MULTIPOLYGON') return { type: 'MultiPolygon', coordinates: parts(inner).map((p) => parts(p.slice(1, -1)).map(line)) };
-  if (type === 'GEOMETRYCOLLECTION') {
-    const gs = [], re = /(LINESTRING|POLYGON)\s*\(/g;
-    let k;
-    while ((k = re.exec(inner))) { const open = k.index + k[0].length - 1; let d = 0, i = open; for (; i < inner.length; i++) { if (inner[i] === '(') d++; else if (inner[i] === ')' && !--d) break; } gs.push(geometryOf(inner.slice(k.index, i + 1))); re.lastIndex = i + 1; }
-    const lines = gs.filter((g) => g.type === 'LineString').map((g) => g.coordinates), polys = gs.filter((g) => g.type === 'Polygon').map((g) => g.coordinates);
-    return polys.length ? { type: 'MultiPolygon', coordinates: polys } : lines.length ? { type: 'MultiLineString', coordinates: lines } : null;
-  }
-  return null; // a point: a breakwater mapped as a node, which has no shape to draw
+  return null; // a point: a breakwater mapped as a node, which has no shape to draw; a collection: below
 }
-// a row as a feature, k its kind: osm2rdf's geometry, but a closed way tagged area=no a closed line
-export function featureOf(kind, area, wkt) {
-  if (!KINDS.includes(kind)) return null;
-  let g = geometryOf(wkt);
-  if (!g) return null;
-  if (g.type === 'Polygon' && area === 'no') g = { type: 'LineString', coordinates: g.coordinates[0] };
-  return { type: 'Feature', properties: { k: kind }, geometry: g };
+// what a WKT says, as GeoJSON geometries: one, or a collection's own items (each its own type, a
+// multi form among them; nested collections too), its points left out
+export function geometriesOf(wkt) {
+  const m = /^\s*GEOMETRYCOLLECTION\s*\((.*)\)\s*$/s.exec(wkt);
+  if (!m) { const g = geometryOf(wkt); return g ? [g] : []; }
+  const items = [], s = m[1];
+  // the top-level items: each a type's name and its parenthesised body, commas between them
+  for (let i = 0, d = 0, from = 0; i <= s.length; i++) {
+    if (s[i] === '(') d++;
+    else if (s[i] === ')') d--;
+    else if ((s[i] === ',' && !d) || i === s.length) { if (s.slice(from, i).trim()) items.push(s.slice(from, i).trim()); from = i + 1; }
+  }
+  return items.flatMap(geometriesOf);
+}
+// a row as features, k its kind: osm2rdf's geometry (a collection's areas and lines each a feature of
+// its own), but a closed way tagged area=no a closed line; none for another kind or nothing to draw
+export function featuresOf(kind, area, wkt) {
+  if (!KINDS.includes(kind)) return [];
+  const gs = geometriesOf(wkt).map((g) => (g.type === 'Polygon' && area === 'no' ? { type: 'LineString', coordinates: g.coordinates[0] } : g));
+  const polys = gs.filter((g) => g.type === 'Polygon').map((g) => g.coordinates).concat(...gs.filter((g) => g.type === 'MultiPolygon').map((g) => g.coordinates));
+  const lines = gs.filter((g) => g.type === 'LineString').map((g) => g.coordinates).concat(...gs.filter((g) => g.type === 'MultiLineString').map((g) => g.coordinates));
+  const one = (type, many) => (many.length === 1 ? { type, coordinates: many[0] } : { type: `Multi${type}`, coordinates: many });
+  return [...(polys.length ? [one('Polygon', polys)] : []), ...(lines.length ? [one('LineString', lines)] : [])]
+    .map((geometry) => ({ type: 'Feature', properties: { k: kind }, geometry }));
 }
 const unquote = (s) => (s && s.startsWith('"') ? s.slice(1, s.lastIndexOf('"')) : s ?? '');
 
@@ -95,11 +106,11 @@ export function build(dir) {
   const meta = (() => { try { return JSON.parse(readFileSync(join(dir, 'qlever.json'), 'utf8')); } catch { return {}; } })();
   for (const row of rows) {
     const [, v, area, wkt] = row.split('\t');
-    const f = featureOf(unquote(v), unquote(area), unquote(wkt));
-    if (!f) continue;
-    features.push(f);
-    const c = `${f.properties.k} ${f.geometry.type}`;
-    counts[c] = (counts[c] || 0) + 1;
+    for (const f of featuresOf(unquote(v), unquote(area), unquote(wkt))) {
+      features.push(f);
+      const c = `${f.properties.k} ${f.geometry.type}`;
+      counts[c] = (counts[c] || 0) + 1;
+    }
   }
   console.log(features.length, 'features', counts);
   // the tiles at TILE_Z each feature's box touches: the only ones asked of the cut

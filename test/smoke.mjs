@@ -568,6 +568,16 @@ await section('the depth on a click', async () => {
   await hz.close();
 });
 
+await section('breakwaters', async () => {
+  // OpenStreetMap's breakwaters (our own tiles: the base map's have none) drawn on the chart at Karwar's
+  // naval base, from the data host, under Coastline; none over Satellite, whose imagery shows them
+  const bw = await open('#v=13.6/14.758/74.125/0&on=chart,coastline', ctx, 'elements');
+  await until(bw, () => map.queryRenderedFeatures({ layers: ['breakwaters'] }).length > 0, null, 30000);
+  const [drawn, broken] = await bw.evaluate(() => [map.queryRenderedFeatures({ layers: ['breakwaters', 'breakwater-lines'] }).length, [...document.querySelectorAll('.item.error, .item.partial')].map((r) => r.title)]);
+  check(drawn >= 3 && !broken.length && !bw.errors.length, `breakwaters: ${drawn} drawn at Karwar ${broken.join(' ')} ${bw.errors.join(' | ')}`, true);
+  await bw.close();
+});
+
 await section('seagrass', async () => {
   // seagrass: its tiles from the bucket draw meadows off Liguria, with their legend; a tile with no
   // seagrass (none stored) is empty, not an error

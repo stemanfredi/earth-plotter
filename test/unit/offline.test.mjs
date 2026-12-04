@@ -48,10 +48,11 @@ test('isKeptFile: an area file carries only what saveArea keeps, on the saved ho
   for (const url of ['https://tiles.openfreemap.org/planet', 'https://tiles.openfreemap.org/planet/20261025_080012_pt/12/2170/1480.pbf',
     'https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/256-511.pbf', 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/11/1080/740.png',
     'https://geodata.earthplotter.org/gebco-2026/elevation.zarr/.zmetadata', 'https://geodata.earthplotter.org/gebco-2026/elevation.zarr/0/elevation/12.34',
-    'https://tiles.openseamap.org/seamark/12/2170/1480.png']) assert.ok(isKeptFile(url), url);
+    'https://tiles.openseamap.org/seamark/12/2170/1480.png', 'https://geodata.earthplotter.org/breakwaters-2026-12/index.json',
+    'https://geodata.earthplotter.org/breakwaters-2026-12/12/2891/1878.pbf']) assert.ok(isKeptFile(url), url);
   for (const url of [undefined, 'https://example.com/1/2/3.png', 'https://tiles.openfreemap.org/planet/x.js', 'https://tiles.openfreemap.org/styles/liberty',
     'https://s3.amazonaws.com/elevation-tiles-prod/../other/1/2/3.png', 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/1/2/3.png?x=1',
-    'https://geodata.earthplotter.org/gebco-2026/elevation.zarr/.zattrs']) assert.ok(!isKeptFile(url), url);
+    'https://geodata.earthplotter.org/gebco-2026/elevation.zarr/.zattrs', 'https://geodata.earthplotter.org/index.json', 'https://example.com/breakwaters-2026-12/index.json']) assert.ok(!isKeptFile(url), url);
 });
 
 test('namesOwnTiles: an area file\'s base map description opened only when its tiles are OpenFreeMap\'s', () => {

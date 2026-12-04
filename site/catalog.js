@@ -104,6 +104,11 @@ export const GEBCO_TID = `${HOSTS.geodata}/gebco-2026/tid.zarr`;
 // and survey points, each of one class (property c)
 export const SEAGRASS = `${HOSTS.geodata}/seagrass-2025`;
 export const SEAGRASS_ZOOMS = [7, 13]; // the zooms its tiles exist at; above, the last magnified
+// OpenStreetMap's breakwaters and groynes, which the base map's tiles leave out (OpenMapTiles has piers
+// alone), as vector tiles built by tools/breakwaters.mjs and published on the project's data host: one
+// zoom of them, magnified above. One layer, "breakwaters": areas and lines, property k (breakwater, groyne)
+export const BREAKWATERS = `${HOSTS.geodata}/breakwaters-2026-12`;
+export const BREAKWATERS_Z = 12;
 export const SEAGRASS_CLASSES = [
   { c: 'posidonia', label: 'Posidonia oceanica', colour: '#1e6b3a' },
   { c: 'matte', label: 'Dead Posidonia (matte)', colour: '#a08a5e' },
@@ -427,7 +432,7 @@ export const ITEMS = [
     info: { src: 'Marine Regions (Flanders Marine Institute, VLIZ): Maritime Boundaries v12 and the zones from it, v4 (2023)', lic: 'CC BY 4.0 · VLIZ. Its terms: for scientific, educational and research purposes only; not for legal, economic (the exploration of natural resources) or navigational use', res: 'World. Limits between countries: the lines between neighbours\' waters, as treaties, court rulings and joint regimes set them; where none does, a median line VLIZ computed, or the claims and disputes as they stand; and the baselines the zones are measured from. Zones: internal and archipelagic waters, the territorial sea (to 12 NM) and the contiguous zone (to 24 NM), whose outer edges are those limits. Compiled from public sources: not legal boundaries. Not for navigation', url: 'https://www.marineregions.org' } },
 
   { id: 'coastline', group: 'land', label: 'Coastline', on: true,
-    info: { src: 'OSM water polygons via OpenFreeMap', lic: 'ODbL · © OpenStreetMap contributors', res: 'Detailed at zoom ≥ 10 where OSM is well mapped; generalised below', url: 'https://osmdata.openstreetmap.de/data/water-polygons.html' } },
+    info: { src: 'OSM water polygons via OpenFreeMap; piers from its tiles; breakwaters and groynes from OpenStreetMap, cut into tiles at geodata.earthplotter.org (the base map\'s tiles have none)', lic: 'ODbL · © OpenStreetMap contributors', res: 'Detailed at zoom ≥ 10 where OSM is well mapped; generalised below. Piers, breakwaters and groynes from zoom 12, on the chart (over Satellite the imagery shows them); the breakwaters as of the tiles\' build (December 2026)', url: 'https://osmdata.openstreetmap.de/data/water-polygons.html' } },
   { id: 'relief', group: 'land', label: 'Relief shading', on: true, opacity: 0.3,
     info: { src: 'Hillshade from the Terrarium DEM', lic: 'As DEM', res: 'SRTM 30 m, land only: the DEM is cut to the OSM coastline', url: 'https://registry.opendata.aws/terrain-tiles/' } },
   { id: 'contours', group: 'land', label: 'Land contours', minzoom: CONTOURS_MIN, opacity: 1,

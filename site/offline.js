@@ -8,7 +8,7 @@ import { h, editInPlace } from './dom.js';
 import { slug } from './format.js';
 import { icon, UI_ICON } from './icons.js';
 import { HOSTS, OFFLINE_PREFIXES } from './hosts.js';
-import { OMT_TILEJSON, DEM_TILES, DEM_LAND_MAX, DEM_SEA_MAX, OMT_MAX, SEAMARKS_MIN, CONTOURS_MIN, DEM_CREDITS, ISOBATH_MAX } from './catalog.js';
+import { OMT_TILEJSON, DEM_TILES, DEM_LAND_MAX, DEM_SEA_MAX, OMT_MAX, SEAMARKS_MIN, CONTOURS_MIN, DEM_CREDITS, ISOBATH_MAX, BREAKWATERS, BREAKWATERS_Z } from './catalog.js';
 import { FONTS, GLYPHS, SEAMARK_TILES } from './style.js';
 import { fetchInto, timed, tileUrl } from './net.js';
 import { tileXY, MAX_LAT } from './geo.js';
@@ -147,7 +147,12 @@ async function saveArea({ bounds, from, top, name, signal, progress = () => {} }
       ...range(from + 1, Math.min(top + 1, DEM_SEA_MAX)).map(cut('sea', 'bitmap')),
       ...range(from, Math.min(top, ISOBATH_MAX)).map(cut('sea', 'isobaths')), // the depths' neighbours read from GEBCO, the coastline of its own tile only: no ring
     ];
-    const total = base.length + seamarks.length + elevation.length;
+    // the breakwaters and groynes (our own tiles, one zoom, magnified above): its index, and of its tiles in
+    // the area those it lists (none where there are none), once the area reaches their zoom
+    const listed = top < BREAKWATERS_Z ? [] : (await (await get(`${BREAKWATERS}/index.json`)).json()).tiles[BREAKWATERS_Z] ?? [];
+    const has = new Set(listed.filter((_, k) => !(k % 2)).map((x, k) => `${x}/${listed[2 * k + 1]}`));
+    const breakwaters = top < BREAKWATERS_Z ? [] : tilesIn(bounds, BREAKWATERS_Z).filter(([, x, y]) => has.has(`${x}/${y}`)).map(([z, x, y]) => () => get(`${BREAKWATERS}/${z}/${x}/${y}.pbf`));
+    const total = base.length + seamarks.length + elevation.length + breakwaters.length;
     let done = 0, failed = 0, full = false;
     const stopped = () => signal?.aborted || full || baseBytes > BASE_BYTES;
     // a task tried once more before it counts as failed; the storage full stops everything
@@ -162,7 +167,7 @@ async function saveArea({ bounds, from, top, name, signal, progress = () => {} }
         }
       }));
     };
-    await Promise.all([pool(base, 4), pool(seamarks, 2)]);
+    await Promise.all([pool(base, 4), pool(seamarks, 2), pool(breakwaters, 2)]);
     // the cut after the base map, whose tiles it reads from the area: 4 at a time, as its own reads
     // of the base map (a shore at lower zooms) are OpenFreeMap's too
     if (!stopped()) {
@@ -239,9 +244,9 @@ export async function areaFile(id) {
   return zip([{ name: 'area.json', data: JSON.stringify({ format: FORMAT, version: 1, name, saved, bounds, from, top, files: list }) }, { name: 'README.txt', data: README }, ...files], { store: true });
 }
 // what an area keeps, by its address (saveArea): the base map's description, a tile, a font's
-// glyphs, a depth store's metadata or chunk, on a saved host and written as a browser writes it (no
+// glyphs, a depth store's metadata or chunk, the index of a release of tiles on our data host, on a saved host and written as a browser writes it (no
 // ../ to step off it, no query); nothing else is opened from a file
-const KEPT_FILE = /(\/\d+\/\d+\/\d+\.(?:pbf|png)|\/fonts\/[^/?#]+\/\d+-\d+\.pbf|\.zarr\/(?:\.zmetadata|\d+\/\w+\/\d+\.\d+))$/;
+const KEPT_FILE = /(\/\d+\/\d+\/\d+\.(?:pbf|png)|\/[a-z]+-[\d-]+\/index\.json|\/fonts\/[^/?#]+\/\d+-\d+\.pbf|\.zarr\/(?:\.zmetadata|\d+\/\w+\/\d+\.\d+))$/;
 const canonical = (url) => { try { return new URL(url).href === url; } catch { return false; } };
 export const isKeptFile = (url) => typeof url === 'string' && canonical(url) && !/[?#]/.test(url)
   && (url === OMT_TILEJSON || (KEPT_HOSTS.some((h) => url.startsWith(h)) && KEPT_FILE.test(url)));

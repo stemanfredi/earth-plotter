@@ -1,7 +1,7 @@
 // The map's style, from the catalogue: every source, and every layer in draw order. A layer belongs
 // to a menu item through metadata.item; layers of a hidden item are set to visibility:none, and
 // MapLibre requests no tiles for a source whose layers are all hidden.
-import { DEM_CREDITS, ORTHO, ORTHO_MIN, EOX_YEARS, eoxKey, eoxOpen, eoxData, eoxTiles, SEAMARKS_MIN, CONTOURS_MIN, DEM_SEA_MAX, DEM_LAND_MAX, DEPTH_ZMAX, ISOBATH_MAX, OMT_TILEJSON, DENSITY, densityTiles, HA_CREDIT, GIBS, gibsTiles, CMEMS, ITEMS, DEPTH_SCHEMES, ISOBATH_ZOOMS, DEPTH_LEVELS, isMajorIsobath, NO_DEPTH, NO_DEPTH_M, SEAGRASS_ZOOMS, SEAGRASS_CLASSES } from './catalog.js';
+import { DEM_CREDITS, ORTHO, ORTHO_MIN, EOX_YEARS, eoxKey, eoxOpen, eoxData, eoxTiles, SEAMARKS_MIN, CONTOURS_MIN, BREAKWATERS_Z, DEM_SEA_MAX, DEM_LAND_MAX, DEPTH_ZMAX, ISOBATH_MAX, OMT_TILEJSON, DENSITY, densityTiles, HA_CREDIT, GIBS, gibsTiles, CMEMS, ITEMS, DEPTH_SCHEMES, ISOBATH_ZOOMS, DEPTH_LEVELS, isMajorIsobath, NO_DEPTH, NO_DEPTH_M, SEAGRASS_ZOOMS, SEAGRASS_CLASSES } from './catalog.js';
 import { HOSTS } from './hosts.js';
 import { ESRI_TILES, ESRI_CREDIT } from './esri.js';
 
@@ -35,6 +35,8 @@ function sources({ seaDemUrl, landDemUrl, isobathUrl, tidUrl, contourUrl, date, 
     omt: { type: 'vector', url: OMT_TILEJSON, attribution: ATTR_OSM },
     'dem-sea': { type: 'raster-dem', tiles: [seaDemUrl], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_SEA_MAX, attribution: ATTR_GEBCO },
     dem: { type: 'raster-dem', tiles: [landDemUrl], encoding: 'terrarium', tileSize: 256, maxzoom: DEM_LAND_MAX, attribution: ATTR_DEM },
+    // breakwaters and groynes (catalog.js BREAKWATERS): OpenStreetMap's, credited as the base map is
+    breakwaters: { type: 'vector', tiles: ['breakwaters://{z}/{x}/{y}'], minzoom: BREAKWATERS_Z, maxzoom: BREAKWATERS_Z, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
     seagrass: { type: 'vector', tiles: ['seagrass://{z}/{x}/{y}'], minzoom: SEAGRASS_ZOOMS[0], maxzoom: SEAGRASS_ZOOMS[1], bounds: [-50, 25, 45, 72],
       attribution: '<a href="https://emodnet.ec.europa.eu/en/seabed-habitats">EMODnet Seabed Habitats</a>' },
     isobaths: { type: 'vector', tiles: [isobathUrl], maxzoom: ISOBATH_MAX, attribution: ATTR_GEBCO }, // the sea clipper's own tiles, each cut with the coastline of its zoom (catalog.js)
@@ -83,9 +85,10 @@ function sources({ seaDemUrl, landDemUrl, isobathUrl, tidUrl, contourUrl, date, 
 // a pier line's width in pixels at each zoom: PIER_M metres (pixels of 512 px tiles at 45°, where most
 // of the map's use is: 55 346 / 2^z metres; nearer the poles a line reads a little wider), at least
 // a pixel; plus `extra` pixels (the outline's)
-const PIER_M = 3, PIER_OUTLINE_PX = 0.6;
-const pierWidth = (extra) => ['interpolate', ['linear'], ['zoom'],
-  ...[13, 14, 15, 16, 17, 18, 19, 20, 22].flatMap((z) => [z, +(Math.max(1, (PIER_M * 2 ** z) / 55346) + extra).toFixed(2)])];
+// (a breakwater or a groyne mapped as a line: BREAKWATER_M, from zoom 12)
+const PIER_M = 3, BREAKWATER_M = 6, PIER_OUTLINE_PX = 0.6;
+const pierWidth = (extra, metres = PIER_M, from = 13) => ['interpolate', ['linear'], ['zoom'],
+  ...[12, 13, 14, 15, 16, 17, 18, 19, 20, 22].filter((z) => z >= from).flatMap((z) => [z, +(Math.max(1, (metres * 2 ** z) / 55346) + extra).toFixed(2)])];
 const m = (item, variant) => ({ metadata: variant ? { item, variant } : { item } });
 // an item's layers from its tiles, one per variant, from its minzoom; a variant drawn lighter than
 // the item's opacity says so (its faint: app.js multiplies the opacity by it)
@@ -174,7 +177,7 @@ function layers() {
       minzoom: z0, maxzoom: z1, ...m('isobaths'), filter: isobathFilter(depths),
       paint: { 'line-color': C.isobath, 'line-width': ['case', MAJOR, 0.8, 0.55] } })),
 
-    // Piers and breakwaters as land at about their true width (the shore line under the water
+    // Piers as land at about their true width (the shore line under the water
     // fill would otherwise half-hide anything narrower than itself), above every water layer
     { id: 'piers', type: 'fill', source: 'omt', 'source-layer': 'transportation', minzoom: 12, metadata: { item: 'coastline', base: 'chart' }, // over satellite the image shows the piers
       filter: ['all', ['==', ['get', 'class'], 'pier'], ['==', ['geometry-type'], 'Polygon']],
@@ -191,6 +194,16 @@ function layers() {
       filter: ['all', ['==', ['get', 'class'], 'pier'], ['==', ['geometry-type'], 'LineString']],
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
       paint: { 'line-color': C.land, 'line-width': pierWidth(0) } },
+    // Breakwaters and groynes (OpenStreetMap's, our own tiles: the base map's have none), drawn as the
+    // piers are: areas as land with an ink edge, lines at about their true width with an outline
+    { id: 'breakwaters', type: 'fill', source: 'breakwaters', 'source-layer': 'breakwaters', minzoom: BREAKWATERS_Z, metadata: { item: 'coastline', base: 'chart' },
+      filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': C.land, 'fill-outline-color': C.ink } },
+    { id: 'breakwater-lines-casing', type: 'line', source: 'breakwaters', 'source-layer': 'breakwaters', minzoom: BREAKWATERS_Z, metadata: { item: 'coastline', base: 'chart' },
+      filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': ['interpolate', ['linear'], ['zoom'], 14, C.inkSoft, 15, C.ink], 'line-width': pierWidth(PIER_OUTLINE_PX * 2, BREAKWATER_M, BREAKWATERS_Z) } },
+    { id: 'breakwater-lines', type: 'line', source: 'breakwaters', 'source-layer': 'breakwaters', minzoom: BREAKWATERS_Z, metadata: { item: 'coastline', base: 'chart' },
+      filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-cap': 'butt', 'line-join': 'round' },
+      paint: { 'line-color': C.land, 'line-width': pierWidth(0, BREAKWATER_M, BREAKWATERS_Z) } },
 
     { id: 'roads', type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom: 6, ...m('roads'),
       filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service']]],

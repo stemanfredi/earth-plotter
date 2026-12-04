@@ -129,5 +129,5 @@ once, in the page's About dialog (`site/index.html`); the README sums it up.
 | A line's elevation profile | `site/draw/profile.js`, `profileFor` in `site/app.js` |
 | Geodesy and map maths | `site/geodesy.js`, `site/geo.js` |
 | The page's files and the offline areas kept for use without a connection | `site/sw.js`, `site/offline.js` |
-| The data builds | `tools/gebco.mjs`, `tools/emodnet.mjs`, `tools/seagrass.mjs`, `tools/coverage.mjs` |
+| The data builds | `tools/gebco.mjs`, `tools/emodnet.mjs`, `tools/seagrass.mjs`, `tools/breakwaters.mjs`, `tools/coverage.mjs` |
 | The tests | `test/`: each says what it covers at its top |

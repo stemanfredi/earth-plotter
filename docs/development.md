@@ -76,23 +76,23 @@ Any static web server can serve `site/`. What a copy inherits:
 
 Two things are the project's own and need replacing in a copy:
 
-- **The data host.** GEBCO's and EMODnet's depths, the seagrass tiles and the national
+- **The data host.** GEBCO's and EMODnet's depths, the seagrass and breakwater tiles and the national
   imagery's coverage are read from the host named in `site/hosts.js`; a copy
   changes that one line. What the host must do:
   - serve, over HTTPS, the folders the data builds write, each as it is at the
-    host's root: `gebco-2026/`, `emodnet-2024/`, `seagrass-2025/`, `coverage-2026/` (no
+    host's root: `gebco-2026/`, `emodnet-2024/`, `seagrass-2025/`, `breakwaters-2026-12/`, `coverage-2026/` (no
     listing, no function, no key; content types are not needed: the page reads
     every file as bytes);
   - answer a file it does not have with 404 (or 403): the page reads that as
-    empty where a file may be absent (a tile without seagrass), and as a
+    empty where a file may be absent (a tile without seagrass or breakwaters), and as a
     failure for the depths, whose stores hold every chunk (a missing one is a
     broken upload: the tile fails, rather than being drawn as the deepest sea);
   - allow cross-origin reads from the page's origin, and from
     `http://127.0.0.1:8099` for the browser tests;
   - not keep `coverage-2026/` cached for long, here or in browsers: it is
     replaced when rebuilt, and an old copy draws the old coverage. After a
-    rebuild, clear any cached copies. `gebco-2026/`, `emodnet-2024/` and
-    `seagrass-2025/` never change: a new release is a new folder, which the page is changed to read.
+    rebuild, clear any cached copies. `gebco-2026/`, `emodnet-2024/`,
+    `seagrass-2025/` and `breakwaters-2026-12/` never change: a new release is a new folder, which the page is changed to read.
 - **The data builds.** Each tool says how to run it at its top, and writes one
   folder (above) to copy to the host:
   - `tools/gebco.mjs`: GEBCO's grids, downloaded (about 11 GB) and built into
@@ -101,6 +101,10 @@ Two things are the project's own and need replacing in a copy:
     into two Zarr stores (2.9 GB), GEBCO's stores beside it;
   - `tools/seagrass.mjs`: EMODnet's seagrass product, downloaded and cut into
     tiles (needs `unzip`);
+  - `tools/breakwaters.mjs`: OpenStreetMap's breakwaters and groynes, which
+    the base map's tiles leave out, fetched in one query from QLever's index
+    of the OSM planet (seconds; it says which planet it holds) and cut into
+    tiles of one zoom (about 17,000 tiles, 5 MB);
   - `tools/coverage.mjs`: OpenStreetMap's national boundaries, cut into the
     masks the national imagery is clipped with, and the tiles with sea in
     them, where a service's white is cleared (needs about 4 GB of memory).
@@ -128,6 +132,7 @@ is a summary only.
 | Depth shading, isobaths, depth on click | GEBCO 2026 Grid (GEBCO Compilation Group); in European seas EMODnet Bathymetry's DTM 2024. Repacked as Zarr stores on the project's data host | GEBCO: free to use and redistribute, with attribution; EMODnet: CC BY 4.0 |
 | Depth sources | GEBCO 2026 type identifier grid; in European seas EMODnet's flag of interpolated cells, likewise | As above |
 | Relief shading, land contours | AWS Terrain Tiles (Terrarium) | Open data, with attribution per source |
+| Breakwaters and groynes (on the chart, under Coastline) | OpenStreetMap, fetched through QLever and cut into tiles on the project's data host | ODbL · © OpenStreetMap contributors |
 | Seamarks | OpenSeaMap | CC BY-SA 2.0 |
 | Seabed substrate (Europe) | EMODnet Geology | CC BY 4.0 |
 | Seagrass (Europe) | EMODnet Seabed Habitats, seagrass cover 2025, cut into tiles on the project's data host; its Caribbean part (CC BY-NC) left out | CC BY 4.0 |

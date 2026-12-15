@@ -12,8 +12,8 @@ import { FORMAT, VERSION, KINDS, KIND, SYMBOLS, LEADERS, LABEL_OFFSET, META_D, M
 import { ID, isObj, fin, oneOf, shown, Skip, time, text, properties, flag, position, angle, look, aperture, readView, VIEW_D, VIEW_DATA_D } from './check.js';
 import { targetPosition, refreshAttached, placeAt, lineTarget } from './attach.js';
 import { settings, connectSettings, pruneRules, DISTRIBUTE_D, CONNECT_D } from './generator.js';
-import { norm180, samePosition, lonLatArea2, clamp } from '../geo.js';
-import { footprint, IMAGE_D, MAX_IMAGES, MAX_PINS } from './images.js';
+import { norm180, norm360, samePosition, lonLatArea2, clamp } from '../geo.js';
+import { footprint, IMAGE_D, MAX_IMAGES, MAX_PINS, FITS, PERSPECTIVE_PINS } from './images.js';
 
 const MAX_POSITIONS = 100000; // positions in one line: more would stall the page at every change
 const MAX_FEATURES = 20000; // elements and groups in one file: the rest are skipped (as many points stall the list)
@@ -239,9 +239,30 @@ function readImage(f, props, mine, id, c) {
     try { at = position(p.at, { skip: (r) => { throw new Skip(r); } }, 'pin'); } catch (e) { if (!(e instanceof Skip)) throw e; c.warn(`a pin dropped: ${e.message}`); continue; }
     pins.push({ px: [p.pixel[0], p.pixel[1]], at });
   }
-  const opacity = mine.opacity === undefined ? IMAGE_D.opacity : fin(mine.opacity) ? clamp(mine.opacity, 0, 1) : (c.warn('opacity: not a number; 1 used'), 1);
+  const opacity = mine.opacity === undefined ? IMAGE_D.opacity : fin(mine.opacity) ? clamp(mine.opacity, 0, 1) : (c.warn(`opacity: not a number; ${IMAGE_D.opacity} used`), IMAGE_D.opacity);
+  // its fit: perspective only with the pins that check it (one more than fix it)
+  let fit = mine.fit === undefined ? IMAGE_D.fit : FITS.includes(mine.fit) ? mine.fit : (c.warn(`fit "${shown(mine.fit)}" unknown; affine used`), IMAGE_D.fit);
+  if (fit === 'perspective' && pins.length < PERSPECTIVE_PINS) { c.warn(`a perspective fit needs ${PERSPECTIVE_PINS} pins; affine used`); fit = IMAGE_D.fit; }
+  // its crop: three corners or more, in its pixels
+  let crop = null;
+  if (mine.crop != null) {
+    if (Array.isArray(mine.crop) && mine.crop.length >= 3 && mine.crop.length <= MAX_PINS && mine.crop.every((p) => Array.isArray(p) && fin(p[0]) && fin(p[1]))) crop = mine.crop.map((p) => [p[0], p[1]]);
+    else c.warn('crop: not a list of three corners or more ([x, y] pixels); the whole picture shown');
+  }
+  // placed by eye: read only while fewer than two pins place it
+  let rough = null;
+  if (mine.rough != null && pins.length < 2) {
+    const r = mine.rough;
+    try {
+      if (!isObj(r)) throw new Skip('not an object');
+      const center = position(r.center, { skip: (why) => { throw new Skip(why); } }, 'center');
+      if (!fin(r.scale) || r.scale <= 0) throw new Skip('scale: not metres above 0');
+      if (!fin(r.turn)) throw new Skip('turn: not a number');
+      rough = { center, scale: r.scale, turn: norm360(r.turn) };
+    } catch (e) { if (!(e instanceof Skip)) throw e; c.warn(`rough placement dropped: ${e.message}`); }
+  }
   return { id, name: text(props.name, c, 'name'), file: { name: text(file.name, c, 'file name'), size: Number.isInteger(file.size) && file.size >= 0 ? file.size : 0, sha256: file.sha256.toLowerCase() },
-    width: px[0], height: px[1], pins, opacity, crop: mine.crop === undefined ? IMAGE_D.crop : flag(mine.crop, c, 'crop'), visible: mine.visible === undefined || flag(mine.visible, c, 'visible') };
+    width: px[0], height: px[1], pins, rough, crop, fit, opacity, visible: mine.visible === undefined || flag(mine.visible, c, 'visible') };
 }
 
 // a feature's name and the user's properties (a description, a category: properties like any other):
@@ -399,9 +420,12 @@ function feature(kind, el) {
 // file and pins under earthplotter
 function imageFeature(im) {
   const at = footprint(im), ring = at && (lonLatArea2(at) < 0 ? at.slice().reverse() : at);
+  const px = (p) => [r3(p[0]), r3(p[1])];
   return { type: 'Feature', id: im.id, geometry: ring ? { type: 'Polygon', coordinates: [[...ring, ring[0]].map(pos)] } : null,
     properties: { ...lean({ name: im.name }, { name: '' }), earthplotter: { kind: 'image', file: lean(im.file, { name: '' }), pixels: [im.width, im.height],
-      pins: im.pins.map((p) => ({ pixel: [r3(p.px[0]), r3(p.px[1])], at: pos(p.at) })), ...lean({ opacity: r3(im.opacity), crop: im.crop, visible: im.visible }, IMAGE_D) } } };
+      pins: im.pins.map((p) => ({ pixel: px(p.px), at: pos(p.at) })),
+      ...(im.rough && im.pins.length < 2 ? { rough: { center: pos(im.rough.center), scale: +im.rough.scale.toPrecision(6), turn: bearingOf(im.rough.turn) } } : {}),
+      ...lean({ fit: im.fit, crop: im.crop && im.crop.map(px), opacity: r3(im.opacity), visible: im.visible }, { ...IMAGE_D, crop: null }) } } };
 }
 
 // The document as the file's object (with the view it is in: the map's, page state the file carries):

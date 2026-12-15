@@ -6,35 +6,42 @@
 // holds the picture there and a drag of it turns and scales it about the pin; two fix it; three or more
 // fit a scan's skew, and from four each pin says how far it disagrees with the others.
 //
-// Until two pins hold it, two ghost pins at the picture's corners keep where it was dragged; on Done
-// they become pins, so that the drawing keeps the placement as pins only. After each change the ghosts
-// follow the fit, so that adding or taking away a pin never moves the picture.
+// Until two pins hold it, two ghost pins at the picture's corners keep where it was dragged (on Done,
+// its placement by eye: images.js roughOf). After each change the ghosts follow the fit, so that
+// adding or taking away a pin never moves the picture.
 
 import { h } from '../dom.js';
 import { fmtPos, parseLatLon } from '../format.js';
 import { paint } from '../imagetiles.js';
-import { fitOf, toLonLat, toPixel, toMercator, MAX_PINS } from './images.js';
+import { fitOf, toLonLat, toPixel, toMercator, placementOf, missesOf, roughOf, turnOf, scaleOf, MAX_PINS } from './images.js';
 import { mercator, unmercator, D2R, CIRC } from '../geo.js';
 
 const PREVIEW = 2048; // px: the picture shown while it is dragged (the tiles, sharp, once it stops)
 const SRC = 'image-placing';
 
+// The map that shows while placing, as padding in px from the map's edges: not under the side panels
+// nor the bar, nor the card (top right; on a phone, the lower half); 40 px at the top for the turning
+// handle. Where a new picture starts, and what Place on a placed one zooms to (imagepanel.js).
+export function room(map) {
+  const box = map.getContainer().getBoundingClientRect(), shown = (id) => { const e = document.getElementById(id); return e && !e.hidden && e.offsetWidth ? e.getBoundingClientRect() : null; };
+  const side = shown('side'), props = shown('props'), phone = innerWidth < 720, bar = document.getElementById('bar')?.getBoundingClientRect().bottom ?? box.top;
+  return { left: Math.max(0, (side && !phone ? side.right : box.left) - box.left) + 10, right: Math.max(0, box.right - (props && !phone ? props.left : box.right)) + (phone ? 10 : 380),
+    top: Math.max(0, bar - box.top) + 40, bottom: phone ? box.height / 2 : 30 };
+}
+
 // show(fit, dragging): the image's tiles drawn with this fit (dragging: hidden, the preview alone);
-// before: the layer the preview goes under (the image's tiles). Resolves to the pins, or null.
+// before: the layer the preview goes under (the image's tiles). Resolves to { pins, rough, opacity },
+// or null (Cancel).
 export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }) {
   const W = im.width, H = im.height;
   const pins = im.pins.map((p) => ({ px: [...p.px], at: [...p.at] }));
   const ghosts = [{ px: [0, 0] }, { px: [W, H] }];
-  // where it starts: as placed, else in the middle of the view, filling most of it, north up
-  const start = fitOf(pins);
+  // where it starts: as placed (by pins or by eye), else in the middle of the view, filling most of it, north up
+  const start = placementOf(im);
   if (start) ghosts.forEach((g) => { g.at = toLonLat(start, g.px); });
   else {
-    // the map that shows: not under the side panels nor the bar, nor the card (top right; on a phone at the foot)
-    const box = map.getContainer().getBoundingClientRect(), shown = (id) => { const e = document.getElementById(id); return e && !e.hidden && e.offsetWidth ? e.getBoundingClientRect() : null; };
-    const side = shown('side'), props = shown('props'), phone = innerWidth < 720;
-    const left = Math.max(0, (side && !phone ? side.right : box.left) - box.left), right = Math.min(box.width, (props && !phone ? props.left : box.right) - box.left - (phone ? 0 : 370));
-    const top = (document.querySelector('.bar')?.getBoundingClientRect().bottom ?? box.top) - box.top + 40, bottom = box.height * (phone ? 0.5 : 1) - 30; // 40: room for the turning handle
-    const [x0, y1] = mercator(map.unproject([left, top]).toArray()), [x1, y0] = mercator(map.unproject([right, bottom]).toArray());
+    const { left, right, top, bottom } = room(map), box = map.getContainer().getBoundingClientRect();
+    const [x0, y1] = mercator(map.unproject([left, top]).toArray()), [x1, y0] = mercator(map.unproject([box.width - right, box.height - bottom]).toArray());
     const s = 0.9 * Math.min((x1 - x0) / W, (y1 - y0) / H), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     ghosts.forEach((g) => { g.at = unmercator([cx + s * (g.px[0] - W / 2), cy - s * (g.px[1] - H / 2)]); });
   }
@@ -50,13 +57,12 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
   const cw = Math.ceil(W / 2 ** l), ch = Math.ceil(H / 2 ** l), canvas = h('canvas', { width: cw, height: ch });
   await paint(canvas.getContext('2d'), cw, ch, im.file.sha256, rec, [cw / W, 0, 0, ch / H, 0, 0]);
   const corners = () => { const f = fit(); return [[0, 0], [W, 0], [W, H], [0, H]].map((p) => toLonLat(f, p)); };
-  let opacity = 0.6;
+  let opacity = im.opacity; // the image's own: what the card's slider sets is kept
   map.addSource(SRC, { type: 'canvas', canvas, coordinates: corners(), animate: false });
   map.addLayer({ id: SRC, type: 'raster', source: SRC, paint: { 'raster-opacity': opacity, 'raster-fade-duration': 0 } }, map.getLayer(before) ? before : undefined);
 
   // ---- a similarity (no pin, or one): its turn and scale, set about a spot ----------------------
   // turn: degrees clockwise from north to the picture's up; scale: metres of Web Mercator a pixel
-  const turnOf = (f) => Math.atan2(-f.b, f.a) / D2R, scaleOf = (f) => Math.hypot(f.a, f.b);
   // the ghosts placed so that the picture's pixel ap lies at am (Web Mercator), scale s, turned t°
   const turnTo = (ap, am, s, t) => {
     const c = Math.cos(t * D2R), si = Math.sin(t * D2R);
@@ -176,6 +182,7 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
 
   // ---- the card: what to do now, the pins, Done ---------------------------------------------------
   const hint = h('p', { class: 'note' }), list = h('ol', { class: 'pins' });
+  const datum = h('p', { class: 'note' }, 'Positions on WGS 84. A chart on another datum (ED50, Roma 40) would be about 100 m off: check the datum note under its title.');
   // the turn, while no two pins decide it: said to a tenth of a degree, and put back to 0 (about the
   // picture's middle, or about its pin)
   const turnText = h('span', {}), zeroBtn = h('button', { type: 'button', class: 'small', title: 'Not turned: its top to the north', onclick: () => {
@@ -195,22 +202,28 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
     oninput: (e) => { opacity = +e.target.value; map.setPaintProperty(SRC, 'raster-opacity', opacity); show(fit(), false, opacity); } });
   const doneBtn = h('button', { type: 'button', class: 'done' }, 'Done'), cancelBtn = h('button', { type: 'button' }, 'Cancel');
   const card = h('div', { class: 'placecard', role: 'dialog', 'aria-label': `Placing ${im.name || 'the image'}` },
-    h('h2', {}, `Placing ${im.name || 'the image'}`), hint, turnRow, list,
+    h('h2', {}, `Placing ${im.name || 'the image'}`), hint, turnRow, list, datum,
     h('label', { class: 'opacity' }, h('span', {}, 'Opacity'), slider),
     h('div', { class: 'fbuttons' }, doneBtn, cancelBtn));
   map.getContainer().append(card);
-  // a pin's miss: how far its spot, placed by the others, lands from where it says (m on the ground)
-  const missOf = (f, p) => { const [x, y] = mercator(toLonLat(f, p.px)), [X, Y] = mercator(p.at); return Math.hypot(x - X, y - Y) * Math.cos(p.at[1] * D2R); };
   const m1 = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+  // which pin to check: the worst, named alone only when it stands clear of the next (a wrong pin
+  // also raises the misses of the pins whose check keeps it: with few pins two can look alike)
+  const outlier = (ms) => {
+    const order = ms.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]), [[w, i], [w2, j]] = order;
+    if (w < 2) return ''; // within a couple of metres: nothing to check
+    return w > 1.5 * w2 + 1 ? ` Pin ${i + 1} disagrees most: check where it is, or its position.` : ` Pins ${i + 1} and ${j + 1} disagree most: check both.`;
+  };
   function renderCard() {
-    const f = fit(), n = pins.length, misses = n >= 4 ? pins.map((p) => missOf(f, p)) : null;
+    const n = pins.length, m = missesOf(pins), misses = m?.misses ?? null; // with five pins or more, each against the others without it
     const worst = misses ? misses.indexOf(Math.max(...misses)) : -1;
     hint.textContent = n === 0 ? 'Drag the picture roughly into place: its corners scale it, the handle above it turns it. Then click a spot on the picture that you can find on the map, or whose position you know (a corner of a chart’s frame), to pin it.'
       : n === 1 ? 'Drag the pin to where that spot is on the map, or type its position. A drag of the picture now turns and scales it about the pin. Then pin a second spot, far from the first.'
         : n === 2 ? 'Two pins hold it. Pin two more, far apart (a chart’s four corners are best): the picture then fits a scan’s skew, and each pin says how far it disagrees with the others.'
           : n === 3 ? 'Pin one more, far from the others: it checks them.'
             : Math.max(...misses) < 0.05 ? 'Now drag each pin to where its spot is on the map, or type its position.'
-            : `The pins agree within ${m1(Math.max(...misses))} m.${misses[worst] > 3 * Math.min(...misses.filter((_, i) => i !== worst)) + 2 ? ` Pin ${worst + 1} disagrees most: check where it is, or its position.` : ''}`;
+            : m.without ? `The pins agree within ${m1(Math.max(...misses))} m, each against the others.${outlier(misses)}`
+              : `The pins agree within ${m1(Math.max(...misses))} m. Four pins cannot tell which is off: a fifth, far from the others, measures each against the rest.`;
     list.replaceChildren(...pins.map((p, i) => {
       const input = h('input', { type: 'text', value: fmtPos(p.at[1], p.at[0]), 'aria-label': `Pin ${i + 1}: its position`, spellcheck: 'false',
         onchange: () => {
@@ -222,8 +235,8 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
           settle(); update();
           if (!map.getBounds().contains(p.at)) map.easeTo({ center: p.at });
         } });
-      return h('li', { class: i === worst && n >= 4 ? 'worst' : '' }, h('span', { class: 'pinno' }, String(i + 1)), input,
-        misses ? h('span', { class: 'miss', title: 'How far it disagrees with the others' }, `${m1(misses[i])} m`) : null,
+      return h('li', { class: i === worst && m?.without ? 'worst' : '' }, h('span', { class: 'pinno' }, String(i + 1)), input,
+        misses ? h('span', { class: 'miss', title: m.without ? 'How far it lands from its position, placed by the other pins without it' : 'How far it lands from its position, placed by all the pins (a fifth pin measures each against the others)' }, `${m1(misses[i])} m`) : null,
         h('button', { type: 'button', class: 'small', 'aria-label': `Remove pin ${i + 1}`, onclick: () => {
           settle(); // the ghosts where the picture is now: it does not move
           pins.splice(i, 1); markers.splice(i, 1)[0].remove();
@@ -250,7 +263,7 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
     }
     window.addEventListener('keydown', key, true);
     cancelBtn.onclick = () => end(null);
-    // Done: the pins, with the ghosts the fit still needs (fewer than two pins)
-    doneBtn.onclick = () => { settle(); end(pins.length >= 2 ? pins : pins.length ? [...pins, { ...farGhost() }] : ghosts.map((g) => ({ ...g }))); };
+    // Done: the pins; with fewer than two, the placement by eye too (no pin invented)
+    doneBtn.onclick = () => { settle(); end({ pins, rough: pins.length >= 2 ? null : roughOf(fit(), W, H), opacity }); };
   });
 }

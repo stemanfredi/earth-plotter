@@ -277,34 +277,46 @@ there; a closed line split there is opened instead, its links numbered from its 
 
 ### 7.7 Image
 
-A picture of the user's (a scanned chart, a photo) placed on the map by its pins. The file keeps the
-placement, never the pixels: they stay in the browser that added it (IndexedDB), known by the
-file's SHA-256; a browser without them asks for the file once and checks it is the same.
+A picture of the user's (a scanned chart, a photo) placed on the map by its pins, or by eye. The
+file keeps the placement, never the pixels: they stay in the browser that added it (IndexedDB),
+known by the file's SHA-256; a browser without them asks for the file once and checks it is the same.
 
 ```json
 { "type": "Feature", "id": "im1",
   "geometry": { "type": "Polygon", "coordinates": [[[17.2191669, 40.435859], [17.2645498, 40.4358078], [17.2645502, 40.4583589], [17.2191665, 40.4583076], [17.2191669, 40.435859]]] },
   "properties": { "name": "153",
     "earthplotter": { "kind": "image", "file": { "name": "153.jpg", "size": 17059493, "sha256": "…" }, "pixels": [14400, 9336],
-      "pins": [ { "pixel": [1124, 751], "at": [17.2191667, 40.4583333] }, … ], "opacity": 0.6 } } }
+      "pins": [ { "pixel": [1124, 751], "at": [17.2191667, 40.4583333] }, … ], "fit": "perspective",
+      "crop": [[1124, 751], [13286, 634], [13334, 8552], [1172, 8633]], "opacity": 0.8 } } }
 ```
 
 | Field | Notes |
 |---|---|
-| geometry | where it lies, for other tools: its outline (the pins' polygon, cropped; else the picture's corners), counter-clockwise; `null` while not placed. Not read: the pins say it. |
+| geometry | where it lies, for other tools: its outline (its crop, else the whole picture) as placed, counter-clockwise; `null` while not placed. Not read: the pins or the rough placement say it. |
 | `file` | `name`, `size` (bytes), `sha256` (hex): the picture; without a valid `sha256` the image is skipped |
 | `pixels` | `[width, height]` of the picture; required |
-| `pins` | `[{ "pixel": [x, y], "at": [lon, lat] }]`, at most 64: a pixel (from the top left corner, y down) tied to a position. A frame's four corners are its top left, top right, bottom right, bottom left. A pin without a valid pixel or position is dropped (warning). |
+| `pins` | `[{ "pixel": [x, y], "at": [lon, lat] }]`, at most 64: a pixel (from the picture's top left corner, y down) tied to a position (WGS 84, as every position). A pin without a valid pixel or position is dropped (warning). |
+| `fit` | how two pins or more place it (below): `affine` or `perspective`. Perspective needs five pins: with fewer, or an unknown value, affine (warning). |
+| `rough` | placed by eye, while fewer than two pins place it: `{ "center": [lon, lat], "scale": m, "turn": ° }`, the picture's middle, ground metres a pixel there, its turn (its top's direction, clockwise from north). With one pin, the pin says where, `scale` and `turn` the rest. Not written, nor read, with two pins or more. One without a valid centre, a scale above 0 or a turn: dropped (warning). |
+| `crop` | `[[x, y], …]`, three corners or more in its pixels: only what lies inside is drawn. Missing: the whole picture. Anything else: the whole picture (warning). |
 | `opacity` | 0–1 |
-| `crop` | drawn only inside the pins' polygon (three pins or more) |
 | `visible` | `false`: not drawn |
 
-**The fit.** The pins fit one affine transform from the picture's pixels to Web Mercator metres (the
-map's plane): two pins a shift, a scale and a turn; three or more the least squares fit, a scan's skew
-included (`site/draw/images.js`). A chart on Mercator fits it to a fraction of a pixel; what four pins
-miss (a scan fed askew, the paper stretched) is said in metres. An image is not an element: not in
-groups, never linked, not selected on the map; its order is the list's, the first on top, every image
-over the base map and under every other layer.
+**The fit.** A placement maps the picture's pixels to Web Mercator metres (the map's plane), least
+squares through the pins (`site/draw/images.js`):
+
+- **affine**: two pins a shift, a scale and a turn; three or more a scan's skew too, and a paper
+  shrunk more one way than the other. A chart on Mercator fits it to a fraction of a pixel.
+- **perspective**: a keystone too (a scan fed askew, a photo taken at an angle); four pins fix it,
+  so it is taken from five, the fifth the check.
+
+How well the pins agree is said in metres on the ground: from five pins (six in perspective) each
+against the placement the others make without it, so that a pin wrongly placed shows its own error
+instead of spreading it over the rest; with one pin fewer, against the placement all make. With
+few pins a wrong one raises the others' too (each one's check keeps it): two can look alike.
+
+An image is not an element: not in groups, never linked, not selected on the map; its order is the
+list's, the first on top, every image over the base map and under every other layer.
 
 ## 8. Rules
 
@@ -502,7 +514,7 @@ What a value is when the file leaves it out; writing it with this value means th
 | circle | `aperture`; `bearing` | none (whole); `0` |
 | line | `names`; `smooth`; `reversed` | each `""`; `false`; `false` |
 | label | `text`; `offset`; `zoom`; `leader` | `""`; `[40, -40]`; none; `arrow` |
-| image | `name`; `pins`; `opacity`; `crop`; `visible` | `""`; `[]`; `1`; `true`; `true` |
+| image | `name`; `pins`; `fit`; `rough`; `crop`; `opacity`; `visible` | `""`; `[]`; `affine`; none; none (the whole picture); `0.6`; `true` |
 | link target | `at` | `0` |
 | distribute | `groupId`, `copiesId`, `spacing`, `count`, `aperture`, `item` | `null` (`item`: a circle) |
 | distribute | `startMargin`, `endMargin`, `offset`; `side`; `radius`; `pointIds` | `0`; `left`; `500`; `[]` |

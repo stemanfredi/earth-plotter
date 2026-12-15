@@ -455,30 +455,35 @@ before replacing it (a file's replaces). The user's items live in this browser o
 
 ## 11. Images
 
-A picture of the user's (a scanned chart, a photo) shown on the map, placed by its pins (drawing-format.md §7.7).
+A picture of the user's (a scanned chart, a photo) shown on the map, placed by its pins or by eye (drawing-format.md §7.7).
 
 - **Layers › Images**, the last group: a row each (its name; hints *not placed*, *file needed*), its
-  switch, and behind its ⋯ its **Opacity**, **Crop to the frame** (to its pins' polygon, three or more), **Place…**, **Rename…**,
-  **Remove**, its file and how well it is placed (a pixel's size on the ground; how far apart the
-  pins agree). **Add image…** under the list, or a picture dropped on the map.
+  switch, and behind its ⋯ its **Opacity** (a new image's 0.6), **Crop to the pins** (the outline
+  round them, three or more; **Whole picture** takes the crop away), **Place…**, **Rename…**,
+  **Remove**, its file and how it is placed: by eye, by eye and one pin, or by its pins and how far
+  they agree; a pixel's size on the ground. **Add image…** under the list, or a picture dropped on the map.
 - Added, the picture is prepared once (cut into pieces kept in this browser; a 250-megapixel scan
   takes seconds), then **placed on the map**, as on tracing paper: the picture over the map,
-  see-through (its own Opacity while placing), uncropped, a card over the map saying what to do next.
+  see-through (its Opacity, the same as in its ⋯, kept as left), uncropped, a card over the map
+  saying what to do next.
   - Dragged, it moves. While no pin holds it, a square at each corner scales it about the opposite
     corner (its proportions kept), and a handle on a stalk above its top turns it about its middle
     (freely; Shift: 15° steps); the card says the turn to a tenth of a degree, and **↺ 0°** puts its
     top back to the north. A new picture starts in the middle of the view, not turned.
   - A click on it **pins** that spot: the pin is then dragged to where the spot is on the map, or
-    given its position typed in the card (as find a place reads it): a corner of a chart's frame, a
+    given its position typed in the card (as find a place reads it, on WGS 84: the card says so,
+    and that a chart on another datum would be about 100 m off): a corner of a chart's frame, a
     crossing of its grid, exact by definition, where the map's own coastline may be metres off.
   - One pin holds the picture there: dragging the pin moves it, dragging the picture turns and scales
-    it about the pin (↺ 0° too). Two pins fix it; three or more fit a scan's skew; from four each pin says how
-    far it disagrees with the others, the worst marked. Pins far apart fit best.
-  - **Done** keeps the pins (with fewer than two, the picture's corners as it lies are pinned);
+    it about the pin (↺ 0° too). Two pins fix it; three or more fit a scan's skew; from four each pin
+    says how far it lands from its position (from five, placed by the others without it), the worst
+    marked and named when it stands clear of the next (four pins cannot say which is off: the card
+    says so). Pins far apart fit best.
+  - **Done** keeps the pins, and with fewer than two the placement by eye (no pin is made up);
     **Cancel** or Esc leaves it as it was. Meanwhile a click or drag on the map is the placing's, not
     the drawing's.
 - Drawn over the base map and its depth shading, under every other layer (the first in the list on
   top), in tiles made in the page: nothing is fetched or sent. The drawing keeps the placement; the
   picture stays in the browser it was added in. Opened elsewhere, the row says *file needed*, and
-  **Choose its file…** takes it again (another file: asked, keeping the pins).
+  **Choose its file…** takes it again (another file: asked, keeping its placement).
 - Undo covers adding, placing, removing and each setting.

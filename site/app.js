@@ -17,6 +17,8 @@ import { norm360, norm180, tileXY, TILE, D2R } from './geo.js';
 import { fetchOk, lru } from './net.js';
 import * as esri from './esri.js';
 import { orthoTile, covers } from './ortho.js';
+import { imageTile } from './imagetiles.js';
+import { createImages } from './draw/imagepanel.js';
 import { $, h, typing, NARROW, COMPACT, store, animate } from './dom.js';
 import { keyEntry, openKey, keyList } from './keys.js';
 import { note } from './menu.js';
@@ -97,6 +99,7 @@ maplibregl.addProtocol('isobath', (params, ac) => seaOf(params.url).isobaths(par
 maplibregl.addProtocol('cmems', cmemsTile);
 maplibregl.addProtocol('gebco-tid', tidTile);
 maplibregl.addProtocol('ortho', orthoTile);
+maplibregl.addProtocol('image', imageTile); // the user's images, from this browser (draw/imagepanel.js)
 // Tiles of our own data host that exist only where there is something (the seagrass's, tools/seagrass.mjs;
 // the breakwaters', tools/breakwaters.mjs): an index lists them, and a tile not listed is empty, asked of
 // nobody (a 404 would be logged as an error). name://z/x/y, read from base/z/x/y.pbf
@@ -265,9 +268,10 @@ function applyView(v) {
   setHash(q);
   location.reload();
 }
+let images = null; // the drawing's images: their group in Layers and their map layers (made with the panel, below)
 const drawing = new Drawing(map, {
   known: KNOWN, getView: viewOf, units: () => display.units, bearings: () => display.bearings, spread: () => display.spread,
-  onChange: (what) => drawPanel.render(what),
+  onChange: (what) => { drawPanel.render(what); if (what === 'doc') images?.changed(); },
 });
 
 // ---- applying the state to the map ------------------------------------------
@@ -863,6 +867,8 @@ function groupBlock(g) {
 }
 const groupEls = GROUPS.map(groupBlock);
 menu.append(...groupEls);
+images = createImages(map, drawing, maplibregl.Marker);
+menu.append(images.block); // the user's own, after the catalogue's groups (on the map: over the base, under the rest)
 
 // the panel and what follows the state (the time line, status marks, legends), after a change of
 // what is on or how it is drawn; a step of the time or the depth renders the time line alone, a
@@ -1048,7 +1054,7 @@ mapBox.addEventListener('drop', (e) => {
   const f = e.dataTransfer?.files?.[0];
   if (!f) return;
   e.preventDefault();
-  drawPanel.importFile(f);
+  if (/^image\//.test(f.type)) images.add(f); else drawPanel.importFile(f);
 });
 async function copyLink() {
   writeHashNow(); // the link must be the view as it is now
@@ -1158,7 +1164,7 @@ const elevationAt = async (p, z) => {
 };
 // the depth asked of the latest click only, and only while it still would be (no tool on, a depth layer on)
 let depthAsked = 0;
-const depthClicks = () => !(drawing.tool || drawing.picking || drawing.repointing) && (state.on.has('depth') || state.on.has('isobaths'));
+const depthClicks = () => !(drawing.tool || drawing.picking || drawing.repointing || drawing.suspended) && (state.on.has('depth') || state.on.has('isobaths'));
 map.on('click', async (e) => {
   if (!depthClicks()) return;
   if (e.cleared || drawing.hitAt(e.point).length) return; // a click on a drawing selects it; one that cleared the selection does only that

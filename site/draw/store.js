@@ -100,5 +100,5 @@ export class DrawStore {
     this.hover = null;
     this.settle();
   }
-  isEmpty() { const d = this.doc; return !elements(d).length && !d.meta.title && !d.meta.description && !d.meta.author; }
+  isEmpty() { const d = this.doc; return !elements(d).length && !d.images.length && !d.meta.title && !d.meta.description && !d.meta.author; }
 }

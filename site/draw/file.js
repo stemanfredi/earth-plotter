@@ -13,6 +13,7 @@ import { ID, isObj, fin, oneOf, shown, Skip, time, text, properties, flag, posit
 import { targetPosition, refreshAttached, placeAt, lineTarget } from './attach.js';
 import { settings, connectSettings, pruneRules, DISTRIBUTE_D, CONNECT_D } from './generator.js';
 import { norm180, samePosition, lonLatArea2, clamp } from '../geo.js';
+import { footprint, IMAGE_D, MAX_IMAGES, MAX_PINS } from './images.js';
 
 const MAX_POSITIONS = 100000; // positions in one line: more would stall the page at every change
 const MAX_FEATURES = 20000; // elements and groups in one file: the rest are skipped (as many points stall the list)
@@ -127,10 +128,16 @@ function read(raw, app, known, now, report) {
     const skip = (reason) => report.skipped.push({ kind: 'feature', id: fid ?? String(i + 1), reason }); // a feature without an ID: its place in the list
     if (!isObj(f) || f.type !== 'Feature') { skip('not a Feature'); return; }
     const g = f.geometry;
-    if (!isObj(g)) { skip('no geometry'); return; }
     const props = isObj(f.properties) ? f.properties : {};
     const own = unpack(props.earthplotter);
     const mine = isObj(own) ? own : null;
+    if (mine?.kind === 'image') { // its geometry is only where it lies, for other tools: its pins say it (none while not placed)
+      if (doc.images.length >= MAX_IMAGES) { skip(`past ${MAX_IMAGES} images`); return; }
+      const im = attempt('image', fid, (c) => readImage(f, props, mine, idOf(f.id, c), c));
+      if (im) doc.images.push(im);
+      return;
+    }
+    if (!isObj(g)) { skip('no geometry'); return; }
     if (typeof g.type !== 'string') { skip('geometry type: not text'); return; }
     const parts = g.type === 'GeometryCollection' ? null : g.type.startsWith('Multi')
       ? (Array.isArray(g.coordinates) ? g.coordinates.map((coordinates) => ({ type: g.type.slice(5), coordinates })) : [])
@@ -216,6 +223,25 @@ function read(raw, app, known, now, report) {
   pruneRules(doc);
   if (doc.rules.length < rules) report.warnings.push(`${rules - doc.rules.length} rule${rules - doc.rules.length > 1 ? 's' : ''} left out: what ${rules - doc.rules.length > 1 ? 'they were' : 'it was'} made along or between is not in the file`);
   return { doc, view };
+}
+
+// an image (§7.7): its file's name, size and fingerprint, its size in pixels, its pins
+function readImage(f, props, mine, id, c) {
+  const file = isObj(mine.file) ? mine.file : {};
+  if (typeof file.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(file.sha256)) c.skip('no file fingerprint (sha256)');
+  const px = Array.isArray(mine.pixels) ? mine.pixels : [];
+  if (!px.every((v) => Number.isInteger(v) && v > 0 && v <= 1e6) || px.length !== 2) c.skip('pixels: not [width, height]');
+  const pins = [];
+  for (const p of Array.isArray(mine.pins) ? mine.pins : []) {
+    if (pins.length >= MAX_PINS) { c.warn(`more than ${MAX_PINS} pins: the rest dropped`); break; }
+    if (!isObj(p) || !Array.isArray(p.pixel) || !fin(p.pixel[0]) || !fin(p.pixel[1])) { c.warn('a pin without its pixel dropped'); continue; }
+    let at;
+    try { at = position(p.at, { skip: (r) => { throw new Skip(r); } }, 'pin'); } catch (e) { if (!(e instanceof Skip)) throw e; c.warn(`a pin dropped: ${e.message}`); continue; }
+    pins.push({ px: [p.pixel[0], p.pixel[1]], at });
+  }
+  const opacity = mine.opacity === undefined ? IMAGE_D.opacity : fin(mine.opacity) ? clamp(mine.opacity, 0, 1) : (c.warn('opacity: not a number; 1 used'), 1);
+  return { id, name: text(props.name, c, 'name'), file: { name: text(file.name, c, 'file name'), size: Number.isInteger(file.size) && file.size >= 0 ? file.size : 0, sha256: file.sha256.toLowerCase() },
+    width: px[0], height: px[1], pins, opacity, crop: mine.crop === undefined ? IMAGE_D.crop : flag(mine.crop, c, 'crop'), visible: mine.visible === undefined || flag(mine.visible, c, 'visible') };
 }
 
 // a feature's name and the user's properties (a description, a category: properties like any other):
@@ -369,6 +395,15 @@ function feature(kind, el) {
   return { type: 'Feature', id: el.id, geometry, properties: { ...props, earthplotter: mine } };
 }
 
+// an image as a Feature: where it lies (its outline, counter-clockwise; none while not placed), its
+// file and pins under earthplotter
+function imageFeature(im) {
+  const at = footprint(im), ring = at && (lonLatArea2(at) < 0 ? at.slice().reverse() : at);
+  return { type: 'Feature', id: im.id, geometry: ring ? { type: 'Polygon', coordinates: [[...ring, ring[0]].map(pos)] } : null,
+    properties: { ...lean({ name: im.name }, { name: '' }), earthplotter: { kind: 'image', file: lean(im.file, { name: '' }), pixels: [im.width, im.height],
+      pins: im.pins.map((p) => ({ pixel: [r3(p.px[0]), r3(p.px[1])], at: pos(p.at) })), ...lean({ opacity: r3(im.opacity), crop: im.crop, visible: im.visible }, IMAGE_D) } } };
+}
+
 // The document as the file's object (with the view it is in: the map's, page state the file carries):
 // a FeatureCollection, what differs from the defaults, rounded as the format says.
 export function toFile(doc, v = null) {
@@ -388,7 +423,7 @@ export function toFile(doc, v = null) {
       : lean({ ...a, roots: a.roots.map((r) => (r.weight === 1 ? { id: r.id } : { id: r.id, weight: +r.weight.toPrecision(6) })), pointIds: [...a.pointIds], created: [...a.created] }, CONNECT_D))),
     links: doc.links.map((l) => ({ from: [...l.from], to: refOut(l.to) })),
   }, { meta: {}, view: null, look: {}, groups: [], rules: [], links: [] });
-  return { type: 'FeatureCollection', earthplotter: app, features: KINDS.filter((k) => k !== 'group').flatMap((k) => doc[KIND[k].list].map((el) => feature(k, el))) };
+  return { type: 'FeatureCollection', earthplotter: app, features: [...KINDS.filter((k) => k !== 'group').flatMap((k) => doc[KIND[k].list].map((el) => feature(k, el))), ...doc.images.map(imageFeature)] };
 }
 // The file's text: indented JSON, with each pair of numbers (a position) on one line. Only
 // the indentation's line breaks are matched: a string never holds one (JSON writes it \n).

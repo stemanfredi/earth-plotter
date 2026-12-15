@@ -33,7 +33,7 @@ export class Boxing {
     // first (capture, after a drag's): Shift pressed on the map with no tool, or Box select pressed
     // (a finger's way too: the dock's button), not on what a drag takes
     map.getCanvasContainer().addEventListener('pointerdown', (e) => {
-      if (this.tool || this.drag || !(e.shiftKey || this.boxNext) || (e.button !== 0 && e.pointerType !== 'touch') || e.ctrlKey || e.metaKey) return;
+      if (this.suspended || this.tool || this.drag || !(e.shiftKey || this.boxNext) || (e.button !== 0 && e.pointerType !== 'touch') || e.ctrlKey || e.metaKey) return;
       if (from) return; // a second finger
       begin(at(e));
     }, true);

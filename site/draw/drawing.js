@@ -53,6 +53,7 @@ export class Drawing extends DrawStore {
     this.repointing = null; // { id, index }: the vertex the next click attaches (a label's 0, a line's: its inspector's Attach to…)
     this.picking = null; // the Connect form: what a click on the map picks (roots)
     this.keepSel = false; // a form open: a click on the map changes nothing (the form is filled from what was selected)
+    this.suspended = false; // an image being placed on the map (placemap.js): clicks, drags and hovers are its own
     this.currentPlace = null; // the vertex current on the element selected (setPlace)
     this.marksOn = true;
     // what each tool makes, as the Library's item chosen last says (library.js; drawing-ui.md §2): Point a
@@ -175,6 +176,7 @@ export class Drawing extends DrawStore {
     return [...new Set([...within(1), ...within(pad)])];
   }
   click(e) {
+    if (this.suspended) return;
     if (this.pressedHandle) { this.pressedHandle = false; e.cleared = true; return; } // the click a press on a handle ends: the handle's, not a selection's
     const p = [e.lngLat.lng, e.lngLat.lat];
     if (this.tool === 'line' || this.tool === 'measure') return this.lineClick(e.point, e.originalEvent);
@@ -221,6 +223,7 @@ export class Drawing extends DrawStore {
     this.select([id], add ? 'toggle' : 'replace');
   }
   pointer(e) {
+    if (this.suspended) return;
     this.lastPoint = e.point; // where a paste goes
     if (['line', 'measure', 'sector'].includes(this.tool) || (this.tool === 'shape' && this.draft)) {
       let r = this.snapFor(e.point, e.originalEvent, this.tool === 'shape' ? {} : this.tool === 'sector' ? { from: this.draft?.pts[0] ?? null } : { ...this.lastLeg(), attaches: this.tool === 'line' }); // as on the click: a shape's size, Shift steps nothing; a sector's edges step round its centre

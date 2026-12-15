@@ -69,11 +69,12 @@ export const isoNow = (now) => new Date(now).toISOString().replace(/\.\d{3}Z$/, 
 
 // ---- IDs -----------------------------------------------------------------------------------
 
-// every ID in use: elements and rules
+// every ID in use: elements, rules and images
 export function idsOf(doc) {
   const ids = new Set();
   for (const k of KINDS) for (const el of doc[KIND[k].list]) ids.add(el.id);
   for (const x of doc.rules) ids.add(x.id);
+  for (const x of doc.images) ids.add(x.id);
   return ids;
 }
 // While a change is made (making: store.js change, around every edit): the IDs in use read once and
@@ -103,7 +104,7 @@ export const META_D = { title: '', description: '', author: '' };
 export function emptyDoc(now = Date.now()) {
   const t = isoNow(now);
   return { created: t, modified: t, meta: { ...META_D }, look: {},
-    groups: [], points: [], circles: [], lines: [], labels: [], rules: [], links: [] };
+    groups: [], points: [], circles: [], lines: [], labels: [], images: [], rules: [], links: [] }; // images: images.js
 }
 
 // ---- reading the document --------------------------------------------------------------------

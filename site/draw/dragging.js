@@ -27,7 +27,7 @@ export class Dragging {
       // a second finger during a drag: everything back (as Esc), the map's pinch takes over
       if (this.drag && e.pointerId !== this.drag.pointer) { this.cancelDrag(); return; } // a second finger: everything as it was (Esc too: keyEvents)
       this.pressedHandle = false;
-      if (e.button !== 0 || this.tool || this.picking || this.repointing || this.boxNext || !this.sel.size || e.ctrlKey || e.metaKey) return; // Box select: the box's; Attach to…: the click's
+      if (this.suspended || e.button !== 0 || this.tool || this.picking || this.repointing || this.boxNext || !this.sel.size || e.ctrlKey || e.metaKey) return; // Box select: the box's; Attach to…: the click's
       const pt = at(e), h = this.handleAt(pt);
       if (!h && e.shiftKey) return; // Shift on the selection: the box's (on a handle: its proportions, its 15° steps)
       this.pressedHandle = !!h;

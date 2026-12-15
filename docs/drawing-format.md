@@ -21,7 +21,7 @@ Five rules every part of the drawing keeps; a change that breaks one changes the
 5. **Rules make plain elements.** Distribute along and Connect make ordinary points and lines and
    keep their settings, to be edited again or updated; they follow nothing by themselves.
 
-**Words.** An **element** is a point, circle, line, label or group. A **shape** is a circle or a
+**Words.** An **element** is a point, circle, line, label or group; an **image** (§7.7) is placed beside them. A **shape** is a circle or a
 closed line a point holds; an **area** is a closed line drawn on its own. A line's corners are its
 **vertices**; a **leg** joins two. A vertex is **attached** to what it follows; the file keeps each
 attachment as a **link** (§7.6).
@@ -52,7 +52,7 @@ attachment as a **link** (§7.6).
 
 **Order matters:** the order of the features is the panel's and the drawing order within a kind (the
 first on top); between kinds the stacking is fixed (drawing-ui.md §7). The writer writes points, then
-circles, lines and labels.
+circles, lines, labels and images.
 
 ## 3. The collection
 
@@ -275,6 +275,37 @@ are numbered again (one from a vertex taken goes), links to it move to the neare
 line split at a vertex carries its second half's links, both halves attached to the point made
 there; a closed line split there is opened instead, its links numbered from its new start.
 
+### 7.7 Image
+
+A picture of the user's (a scanned chart, a photo) placed on the map by its pins. The file keeps the
+placement, never the pixels: they stay in the browser that added it (IndexedDB), known by the
+file's SHA-256; a browser without them asks for the file once and checks it is the same.
+
+```json
+{ "type": "Feature", "id": "im1",
+  "geometry": { "type": "Polygon", "coordinates": [[[17.2191669, 40.435859], [17.2645498, 40.4358078], [17.2645502, 40.4583589], [17.2191665, 40.4583076], [17.2191669, 40.435859]]] },
+  "properties": { "name": "153",
+    "earthplotter": { "kind": "image", "file": { "name": "153.jpg", "size": 17059493, "sha256": "…" }, "pixels": [14400, 9336],
+      "pins": [ { "pixel": [1124, 751], "at": [17.2191667, 40.4583333] }, … ], "opacity": 0.6 } } }
+```
+
+| Field | Notes |
+|---|---|
+| geometry | where it lies, for other tools: its outline (the pins' polygon, cropped; else the picture's corners), counter-clockwise; `null` while not placed. Not read: the pins say it. |
+| `file` | `name`, `size` (bytes), `sha256` (hex): the picture; without a valid `sha256` the image is skipped |
+| `pixels` | `[width, height]` of the picture; required |
+| `pins` | `[{ "pixel": [x, y], "at": [lon, lat] }]`, at most 64: a pixel (from the top left corner, y down) tied to a position. A frame's four corners are its top left, top right, bottom right, bottom left. A pin without a valid pixel or position is dropped (warning). |
+| `opacity` | 0–1 |
+| `crop` | drawn only inside the pins' polygon (three pins or more) |
+| `visible` | `false`: not drawn |
+
+**The fit.** The pins fit one affine transform from the picture's pixels to Web Mercator metres (the
+map's plane): two pins a shift, a scale and a turn; three or more the least squares fit, a scan's skew
+included (`site/draw/images.js`). A chart on Mercator fits it to a fraction of a pixel; what four pins
+miss (a scan fed askew, the paper stretched) is said in metres. An image is not an element: not in
+groups, never linked, not selected on the map; its order is the list's, the first on top, every image
+over the base map and under every other layer.
+
 ## 8. Rules
 
 `earthplotter.rules`: what Distribute along and Connect keep to be edited again or updated; they follow
@@ -354,7 +385,7 @@ Any GeoJSON: a FeatureCollection, a Feature or a bare geometry.
 - Unknown fields are ignored and not written again.
 - **Refused** (nothing loads): over 64 MB (a file opened or dropped on the map); not JSON; not an object; not GeoJSON; another version;
   more than 1 000 000 positions in its lines.
-- **Limits:** past 20 000 elements and groups, 10 000 characters of text, 200 properties on one element, the
+- **Limits:** past 100 images, 20 000 elements and groups, 10 000 characters of text, 200 properties on one element, the
   rest is dropped (warning).
 - **Skipped**, the rest loading: not a Feature; no geometry, or a GeometryCollection; a position not
   `[lon, lat]` or its latitude out of range; a line of fewer than two positions (closed: three) or
@@ -471,6 +502,7 @@ What a value is when the file leaves it out; writing it with this value means th
 | circle | `aperture`; `bearing` | none (whole); `0` |
 | line | `names`; `smooth`; `reversed` | each `""`; `false`; `false` |
 | label | `text`; `offset`; `zoom`; `leader` | `""`; `[40, -40]`; none; `arrow` |
+| image | `name`; `pins`; `opacity`; `crop`; `visible` | `""`; `[]`; `1`; `true`; `true` |
 | link target | `at` | `0` |
 | distribute | `groupId`, `copiesId`, `spacing`, `count`, `aperture`, `item` | `null` (`item`: a circle) |
 | distribute | `startMargin`, `endMargin`, `offset`; `side`; `radius`; `pointIds` | `0`; `left`; `500`; `[]` |

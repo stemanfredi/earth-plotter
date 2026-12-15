@@ -120,6 +120,7 @@ once, in the page's About dialog (`site/index.html`); the README sums it up.
 | Satellite: Esri's imagery and the visitor's key; the national aerial photos, cut to each country | `site/esri.js`, `site/ortho.js` |
 | Readers and writers: Zarr, GeoTIFF, zip (both ways), PNG (written) | `site/zarr.js`, `site/geotiff.js`, `site/zip.js`, `site/png.js` |
 | The exports | `site/gis.js`, `site/export.js`, `site/vector.js`, `snapshot` in `site/app.js` |
+| The user's images: placement, pixels kept in the browser, tiles, the panel, placing on the map | `site/draw/images.js`, `site/imagestore.js` (with `imagecut-worker.js`), `site/imagetiles.js`, `site/draw/imagepanel.js`, `placemap.js` |
 | The drawing's model, file and rules | `site/draw/document.js`, `file.js` (with `check.js`), `generator.js` |
 | Links, snapping, placing, outlines, a line's trace and totals, labels, drags | `site/draw/attach.js`, `snap.js`, `place.js`, `outlines.js`, `lines.js`, `labels.js`, `drag.js` |
 | Undo, the selection, saving in the browser | `site/draw/store.js`, `saving.js` |

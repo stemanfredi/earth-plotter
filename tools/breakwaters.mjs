@@ -21,9 +21,10 @@ import { fileURLToPath } from 'node:url';
 import geojsonvt from 'geojson-vt';
 import vtpbf from 'vt-pbf';
 import { tileXY } from '../site/geo.js';
+import { BREAKWATERS, BREAKWATERS_Z } from '../site/catalog.js';
 
-export const RELEASE = 'breakwaters-2026-12';
-export const TILE_Z = 12;
+export const RELEASE = BREAKWATERS.split('/').pop(); // the page's (catalog.js): a new release is named there
+export const TILE_Z = BREAKWATERS_Z;
 export const KINDS = ['breakwater', 'groyne'];
 const QLEVER = 'https://qlever.dev/api/osm-planet';
 const AGENT = 'osm-extract/1.0'; // a client's name, as public services ask for one

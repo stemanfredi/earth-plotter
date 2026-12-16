@@ -212,7 +212,7 @@ export function drawView(root, ctx) {
   const guideRow = (value, put) => row('Guide', check(value, put, { 'aria-label': 'Guide', title: 'Faint and dashed, out of the totals' }));
   // Detach: the element (what: its part, for the label) free, where it is
   const detachX = (what, onclick) => h('button', { type: 'button', class: 'x', title: 'Free, where it is', 'aria-label': `Detach ${what}`, onclick }, icon(...UI_ICON.detach));
-  const commonBottom = (kind, id) => [dataBlock(id)];
+  const commonBottom = (id) => [dataBlock(id)];
   // A shape's point: the one holding it (it moves and turns with it), and Detach (free, in the
   // point's group); free (a circle, a closed line: canHold), Attach to… (the next click on a point)
   function pointRow(id) {
@@ -252,7 +252,7 @@ export function drawView(root, ctx) {
       symbolRow(el.symbol, (sy) => set(id, (x) => { x.symbol = sy; })),
       shapes.length ? row('Shapes', h('span', {}, ...shapes.map((x) => link(x.el.id)))) : null];
     parts.push(actionsRow(ruleActs(id), libraryBtn(id, el.name)), lookBlock([item(id)]));
-    return [...parts, ...commonBottom('point', id)];
+    return [...parts, ...commonBottom(id)];
   }
 
   // a vertex's (or a label's) Attach to… (the next click on the map chooses what to link it to), pressed while it
@@ -304,7 +304,7 @@ export function drawView(root, ctx) {
         moved ? h('button', { type: 'button', class: 'x', title: 'Back to the default', 'aria-label': 'Text offset back to where a new label puts it', onclick: () => set(id, (x) => { x.offset = to ? [...LABEL_OFFSET] : [0, 0]; x.zoom = Math.round(drawing.map.getZoom() * 100) / 100; }) }, '↺') : null),
       leaderRow([item(id)]),
       actionsRow(ruleActs(id), libraryBtn(id, labelText(drawing.doc, el, drawing.units()).split('\n')[0])), lookBlock([item(id)]),
-      ...commonBottom('label', id)];
+      ...commonBottom(id)];
   }
 
   // labels' leader: a line from the text to its point, an arrow head there, or none (one or several labels)
@@ -345,7 +345,7 @@ export function drawView(root, ctx) {
       row('Bearing', F.angle(() => now(id).bearing, (v) => at((x) => { x.bearing = v; }), 'Bearing (degrees true): a sector\'s middle, a circle\'s start'), funit('°T')),
       drawable(el) ? row('Area', valued(fmtArea(areaOf(ringOf(el)), u))) : h('p', { class: 'note warn' }, `Not drawn: a circle of ${fmtDist(el.radius, u)} there reaches a pole.`),
       actionsRow(ruleActs(id), h('button', { type: 'button', class: 'small', title: 'Copies round it', onclick: () => openDistribution({ element: id }) }, 'Distribute along…')),
-      lookBlock([item(id)]), ...commonBottom('circle', id)];
+      lookBlock([item(id)]), ...commonBottom(id)];
   }
 
   function groupInspector(id) {
@@ -364,7 +364,7 @@ export function drawView(root, ctx) {
       totalsOf,
       actionsRow(ruleActs(id), h('button', { type: 'button', class: 'small', title: 'Everything in it', disabled: !below.length, onclick: () => drawing.select(tops(below)) }, 'Select members'), connectBtn(below)),
       ...(shared.length ? [section('Each member', 'Each member', {}, ...shared)] : []),
-      lookBlock([item(id)], null, 'Look · sets each member'), ...commonBottom('group', id)];
+      lookBlock([item(id)], null, 'Look · sets each member'), ...commonBottom(id)];
   }
 
   // What several elements share (drawing-ui.md §5): every row two or more of them have, "mixed"

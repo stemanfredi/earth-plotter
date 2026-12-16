@@ -14,7 +14,7 @@ import { drawView } from './draw/panel.js';
 import { profileOf } from './draw/profile.js';
 import { circle } from './geodesy.js';
 import { norm360, norm180, tileXY, TILE, D2R } from './geo.js';
-import { fetchOk, lru } from './net.js';
+import { fetchOk, lru, listedTiles } from './net.js';
 import * as esri from './esri.js';
 import { orthoTile, covers } from './ortho.js';
 import { imageTile } from './imagetiles.js';
@@ -106,7 +106,7 @@ maplibregl.addProtocol('image', imageTile); // the user's images, from this brow
 function indexedTiles(name, base) {
   const index = lru(1); // promise of zoom → Set of x · 2^z + y
   const listed = () => index('index', () => fetchOk(`${base}/index.json`).then((r) => r.json())
-    .then(({ tiles }) => Object.fromEntries(Object.entries(tiles).map(([z, xy]) => [z, new Set(xy.filter((_, k) => !(k % 2)).map((x, k) => x * 2 ** z + xy[2 * k + 1]))]))));
+    .then(({ tiles }) => Object.fromEntries(Object.entries(tiles).map(([z, xy]) => [z, listedTiles(+z, xy)]))));
   maplibregl.addProtocol(name, async ({ url }, ac) => {
     const [z, x, y] = url.slice(name.length + 3).split('/').map(Number);
     if (!(await listed())[z]?.has(x * 2 ** z + y)) return { data: new ArrayBuffer(0) };
@@ -758,7 +758,7 @@ function setGrid(g) {
 }
 // its one control, at the head of the Sea group (not a layer's: the shading, the isobaths, the depth
 // sources, a click and a profile all follow it, whichever of them is on)
-const gridBox = h('div', { class: 'gridpick' }), gridFill = () => gridBox.replaceChildren(select('Depths in European seas from', GRIDS.map(([v, text]) => [v, text]), state.grid, setGrid, { id: 'grid' }));
+const gridBox = h('div', { class: 'gridpick' }), gridFill = () => gridBox.replaceChildren(select('Depths in European seas from', GRIDS, state.grid, setGrid, { id: 'grid' }));
 const gridRow = () => { gridFill(); return h('li', { class: 'item pick' }, h('div', { class: 'line' }, h('label', { class: 'name', for: 'grid', title: 'The grid the sea\'s depths are read from in European seas: EMODnet\'s (about 115 m), or GEBCO\'s (about 460 m) as everywhere else' }, 'Depths in Europe'), gridBox)); };
 const sliders = {}; // item → its opacity sliders
 function infoBlock(it) {
@@ -782,27 +782,28 @@ function infoBlock(it) {
   return h('div', { class: 'info', hidden: true }, opacity, text);
 }
 // a row's ⋯: what else it has, behind it (not an ⓘ, which is About's: there is a setting here too)
-function moreButton(label, onclick, opacity = true) {
-  return h('button', { class: 'more', type: 'button', title: opacity ? 'Opacity, source and licence' : 'Source and licence', 'aria-label': `More on ${label}`, 'aria-expanded': 'false', onclick }, icon(...UI_ICON.more));
+const moreTitle = (it) => (it?.opacity != null ? 'Opacity, source and licence' : 'Source and licence');
+function moreButton(label, onclick, it = null) {
+  return h('button', { class: 'more', type: 'button', title: moreTitle(it), 'aria-label': `More on ${label}`, 'aria-expanded': 'false', onclick }, icon(...UI_ICON.more));
 }
 // a ⋯'s click: its block shown or hidden
 const toggles = (info) => (e) => { info.hidden = !info.hidden; e.currentTarget.setAttribute('aria-expanded', String(!info.hidden)); };
 // Items that show one at a time (the bases; the entries of an Ocean data menu): one ⋯ for whichever
 // is chosen (chosen(): its item, or null), as any row's; its block follows as that changes (renderMenu).
-// Returns { more, infos (the blocks, to put under the row), render }
+// Returns { more, infos (the blocks, to put under the row) }
 const sourceRows = [];
 function chosenMore(items, chosen, what) {
   const infos = items.map((it) => [it.id, infoBlock(it)]);
   const render = () => {
     const it = chosen();
     more.hidden = !it; // none chosen (a menu at None): nothing to show
-    more.title = it?.opacity != null ? 'Opacity, source and licence' : 'Source and licence';
+    more.title = moreTitle(it);
     for (const [id, el] of infos) el.hidden = !(more.getAttribute('aria-expanded') === 'true' && it?.id === id);
   };
   const more = moreButton(what, (e) => { e.currentTarget.setAttribute('aria-expanded', String(e.currentTarget.getAttribute('aria-expanded') !== 'true')); render(); });
   sourceRows.push(render);
   render();
-  return { more, infos: infos.map(([, el]) => el), render };
+  return { more, infos: infos.map(([, el]) => el) };
 }
 // what the item shows (scheme, source, its kind's controls) sits under its row while it is on; none
 // for an item without them
@@ -814,7 +815,7 @@ function controlsOf(it) {
 }
 function itemRow(it) {
   const input = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id: `i-${it.id}`, checked: state.on.has(it.id), onchange: (e) => setOn(it.id, e.target.checked) });
-  const info = infoBlock(it), controls = controlsOf(it), more = moreButton(it.label, toggles(info), it.opacity != null);
+  const info = infoBlock(it), controls = controlsOf(it), more = moreButton(it.label, toggles(info), it);
   const row = h('li', { class: 'item' },
     h('div', { class: 'line' }, h('label', { class: 'name', for: input.id }, it.label, h('span', { class: 'hint' })), more, input),
     controls, info);

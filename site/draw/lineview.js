@@ -169,7 +169,7 @@ export function createLineView(kit) {
       profileBlock(id),
       actionsRow(ruleActs(id), h('button', { type: 'button', class: 'small', title: 'Copies along this line', onclick: () => openDistribution({ element: id }) }, 'Distribute along…'),
         held ? null : libraryBtn(id, el.name)), // a point's shape: the point is kept, with it
-      lookBlock([item(id)]), ...commonBottom('line', id)];
+      lookBlock([item(id)]), ...commonBottom(id)];
   }
 
   // a radius typed: the file's one rule, 0 < r < MAX_RADIUS (the field refuses 0 itself); one reaching a

@@ -45,6 +45,8 @@ export async function fetchBytes(url) {
   return new Uint8Array(await r.arrayBuffer());
 }
 // a tile's address: its template ({z}/{x}/{y}) filled
+// the tiles an index of our data host lists at zoom z (its tiles[z]: x, y, x, y…), as a Set of x · 2^z + y
+export const listedTiles = (z, xy = []) => new Set(xy.filter((_, k) => !(k % 2)).map((x, k) => x * 2 ** z + xy[2 * k + 1]));
 export const tileUrl = (template, z, x, y) => template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
 // A cache of promises (max Infinity: every one kept), the least recently used forgotten past max: get(key, make) gives the
 // one kept or makes it (forgotten if it fails, so the next ask tries again); peek(key) the one kept,

@@ -10,7 +10,7 @@ import { icon, UI_ICON } from './icons.js';
 import { HOSTS, OFFLINE_PREFIXES } from './hosts.js';
 import { OMT_TILEJSON, DEM_TILES, DEM_LAND_MAX, DEM_SEA_MAX, OMT_MAX, SEAMARKS_MIN, CONTOURS_MIN, DEM_CREDITS, ISOBATH_MAX, BREAKWATERS, BREAKWATERS_Z } from './catalog.js';
 import { FONTS, GLYPHS, SEAMARK_TILES } from './style.js';
-import { fetchInto, timed, tileUrl } from './net.js';
+import { fetchInto, timed, tileUrl, listedTiles } from './net.js';
 import { tileXY, MAX_LAT } from './geo.js';
 import { ask } from './menu.js';
 import { zip, unzip } from './zip.js';
@@ -149,10 +149,12 @@ async function saveArea({ bounds, from, top, name, signal, progress = () => {} }
     // the breakwaters and groynes (our own tiles, one zoom, magnified above): its index, and of its tiles in
     // the area those it lists (none where there are none), once the area reaches their zoom
     // (tried a second time, as every file is: a moment's failure does not stop the save)
-    const index = () => get(`${BREAKWATERS}/index.json`).then((r) => r.json());
-    const listed = top < BREAKWATERS_Z ? [] : (await index().catch((err) => { if (signal?.aborted) throw err; return index(); })).tiles[BREAKWATERS_Z] ?? [];
-    const has = new Set(listed.filter((_, k) => !(k % 2)).map((x, k) => `${x}/${listed[2 * k + 1]}`));
-    const breakwaters = top < BREAKWATERS_Z ? [] : tilesIn(bounds, BREAKWATERS_Z).filter(([, x, y]) => has.has(`${x}/${y}`)).map(([z, x, y]) => () => get(`${BREAKWATERS}/${z}/${x}/${y}.pbf`));
+    const index = () => get(`${BREAKWATERS}/index.json`).then((r) => r.json()), z = BREAKWATERS_Z;
+    let breakwaters = [];
+    if (top >= z) {
+      const has = listedTiles(z, (await index().catch((err) => { if (signal?.aborted) throw err; return index(); })).tiles[z]);
+      breakwaters = tilesIn(bounds, z).filter(([, x, y]) => has.has(x * 2 ** z + y)).map(([, x, y]) => () => get(`${BREAKWATERS}/${z}/${x}/${y}.pbf`));
+    }
     const total = base.length + seamarks.length + elevation.length + breakwaters.length;
     let done = 0, failed = 0, full = false;
     const stopped = () => signal?.aborted || full || baseBytes > BASE_BYTES;

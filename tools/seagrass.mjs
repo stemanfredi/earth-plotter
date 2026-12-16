@@ -16,6 +16,7 @@
 // then vt-pbf), so that memory holds one region's features, not Europe's.
 import { openSync, readSync, closeSync, mkdirSync, writeFileSync, existsSync, statSync, createWriteStream, renameSync } from 'node:fs';
 import { tileXY } from '../site/geo.js';
+import { SEAGRASS, SEAGRASS_ZOOMS } from '../site/catalog.js';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -24,9 +25,9 @@ import { pipeline } from 'node:stream/promises';
 import geojsonvt from 'geojson-vt';
 import vtpbf from 'vt-pbf';
 
-const RELEASE = 'seagrass-2025';
+const RELEASE = SEAGRASS.split('/').pop(); // the page's (catalog.js): a new release is named there
 const ZIP = 'https://files.emodnet-seabedhabitats.eu/data/SeagrassBeds_EOV_2025.zip';
-const MINZ = 7, MAXZ = 13, REGION_Z = 5, WEST = -50;
+const [MINZ, MAXZ] = SEAGRASS_ZOOMS, REGION_Z = 5, WEST = -50; // the zooms the page reads (catalog.js)
 
 // one class from a feature's habitat text: dead Posidonia "matte" only where no living meadow is
 // named with it (Italian mosaics of living and dead count as Posidonia)

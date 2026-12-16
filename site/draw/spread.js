@@ -14,7 +14,6 @@ import { mercator, unmercator } from '../geo.js';
 import { linkFrom } from './document.js';
 
 export const GAP = 16, STEP = 5, ROUND = 6; // px
-// where 45° from p reaches o px beside a row ({ on(s, o), along(p), off(p) }, px), going d (±1) along it
 // A way with its corners turned: each cut back r px along both its sides (half a side at most) and
 // drawn as a curve between the cuts. a, b: what it leaves and comes onto, not given back
 function rounded(a, way, b, r) {
@@ -27,6 +26,7 @@ function rounded(a, way, b, r) {
   }
   return out;
 }
+// where 45° from p reaches o px beside a row ({ on(s, o), along(p), off(p) }, px), going d (±1) along it
 const leg = (row, p, o, d) => row.on(row.along(p) + d * Math.abs(o - row.off(p)), o);
 
 // The trees of doc at mpp (Mercator metres a pixel): { at: Map(hub ID → the position it is shown at),
@@ -79,21 +79,25 @@ export function spread(doc, mpp, round = ROUND) {
   }
   // the lines from the roots, the shorter first: the hubs each would pass, in their order along it;
   // its distance a step beyond every shorter line of its root that passes one of them
+  const asides = [...aside]; // (once: every line looks at each)
   const ways = trunks.filter((t) => t.line.points.length === 2).map((t) => {
     const R = px(t.root), H = aside.get(t.hub)?.at ?? px(points.get(t.hub)), v = [H[0] - R[0], H[1] - R[1]], l = Math.hypot(...v) || 1;
-    const round = [...aside].filter(([id]) => id !== t.hub).map(([id, q]) => {
-      const k = ((q.at[0] - R[0]) * v[0] + (q.at[1] - R[1]) * v[1]) / (l * l);
-      return { id, q, k, far: Math.hypot(q.at[0] - R[0] - k * v[0], q.at[1] - R[1] - k * v[1]) };
-    }).filter((x) => x.k > 0 && x.k < 1 && x.far < GAP).sort((a, b) => a.k - b.k);
-    return { ...t, R, H, l, round };
+    const passed = [];
+    for (const [id, q] of asides) {
+      if (id === t.hub) continue;
+      const dx = q.at[0] - R[0], dy = q.at[1] - R[1], k = (dx * v[0] + dy * v[1]) / (l * l);
+      if (k > 0 && k < 1 && Math.abs(dx * v[1] - dy * v[0]) / l < GAP) passed.push({ id, q, k }); // along the line, and within GAP px of it
+    }
+    passed.sort((a, b) => a.k - b.k);
+    return { ...t, R, H, l, passed };
   }).sort((a, b) => a.l - b.l);
   for (const [i, t] of ways.entries()) {
-    if (!t.round.length) continue;
-    const ids = new Set(t.round.map((x) => x.id));
-    const out = 1 + Math.max(0, ...ways.slice(0, i).filter((s) => s.out && s.root === t.root && s.round.some((x) => ids.has(x.id))).map((s) => s.out));
+    if (!t.passed.length) continue;
+    const ids = new Set(t.passed.map((x) => x.id));
+    const out = 1 + Math.max(0, ...ways.slice(0, i).filter((s) => s.out && s.root === t.root && s.passed.some((x) => ids.has(x.id))).map((s) => s.out));
     // beside the row of the hubs passed, from where 45° from the root reaches its distance to the last
     // of them; a root further from that row than the line would run: straight, as it comes from the side
-    const f = t.round[0].q, o = GAP + out * STEP, d = Math.sign(f.along(f.at) - f.along(t.R)) || 1, last = f.along(t.round.at(-1).q.at);
+    const f = t.passed[0].q, o = GAP + out * STEP, d = Math.sign(f.along(f.at) - f.along(t.R)) || 1, last = f.along(t.passed.at(-1).q.at);
     if (f.off(t.R) >= o) continue;
     t.out = out;
     const out45 = leg(f, t.R, o, d), start = f.along(out45);

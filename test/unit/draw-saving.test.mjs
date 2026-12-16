@@ -127,3 +127,18 @@ test('an index holding what is not an entry (null, a number) still lists the dra
   const d = drawing();
   assert.deepEqual(d.saving.list().map((x) => x.id).sort(), ['k1', 'k9']);
 });
+
+test('picturesUsed: the pictures each drawing in this browser uses, the open one as it is now', async () => {
+  data.clear();
+  const { addImage } = await import('../../site/draw/images.js');
+  const A = 'a'.repeat(64), B = 'b'.repeat(64);
+  const d = drawing();
+  const kept = named('Kept'); addImage(kept, 'i1', { name: 'a.jpg', size: 1, sha256: A }, 10, 10); addImage(kept, 'i2', { name: 'b.jpg', size: 1, sha256: B }, 10, 10);
+  d.adopt(kept); d.saving.now();
+  d.saving.add(named('Open')); // now open, not saved: uses A only, as it is
+  addImage(d.doc, 'i3', { name: 'a.jpg', size: 1, sha256: A }, 10, 10);
+  const used = d.saving.picturesUsed();
+  assert.ok(used.get(A).includes('this drawing') && used.get(A).includes('Kept'));
+  assert.deepEqual(used.get(B), ['Kept']);
+  assert.equal(used.get('c'.repeat(64)), undefined);
+});

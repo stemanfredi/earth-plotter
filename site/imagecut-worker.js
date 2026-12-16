@@ -17,9 +17,11 @@ self.onmessage = async ({ data: { file } }) => {
     try { bmp = await createImageBitmap(new Blob([bytes], { type: file.type })); } catch { throw new Error('This browser could not read the picture (not an image, or too large for it)'); }
     const { width, height } = bmp, levels = levelsOf(width, height);
     const total = levels.reduce((n, [w, h]) => n + Math.ceil(w / PIECE) * Math.ceil(h / PIECE), 0);
-    let made = 0;
+    let made = 0, stored = 0;
     const put = async (l, i, j, c) => {
-      await putPiece(sha256, l, i, j, await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
+      const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
+      stored += blob.size;
+      await putPiece(sha256, l, i, j, blob);
       if (++made % 8 === 0) self.postMessage({ progress: made / total });
     };
     // Canvases drawn on the CPU (willReadFrequently): a GPU's draws from a picture wider than its
@@ -52,7 +54,7 @@ self.onmessage = async ({ data: { file } }) => {
       }
       for (const b of below.values()) b.close();
     }
-    await putRecord({ sha256, width, height, levels: levels.length, bytes: file.size, cut: CUT });
+    await putRecord({ sha256, width, height, levels: levels.length, bytes: file.size, stored, cut: CUT, name: file.name });
     self.postMessage({ sha256, width, height });
   } catch (e) {
     self.postMessage({ error: e?.message || String(e) });

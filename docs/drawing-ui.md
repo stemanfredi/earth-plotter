@@ -505,4 +505,11 @@ A picture of the user's (a scanned chart, a photo) shown on the map, placed by i
   within a quarter of a pixel): nothing is fetched or sent. The drawing keeps the placement; the
   picture stays in the browser it was added in. Opened elsewhere, the row says *file needed*, and
   **Choose its file…** takes it again (another file: asked, keeping its placement).
-- Undo covers adding, placing, removing and each setting.
+- Undo covers adding, placing, removing and each setting. Remove takes an image out of the drawing,
+  not its picture out of this browser (Undo would need it back).
+- **In this browser…**, under the list: **Pictures in this browser**, a row each (a preview, its
+  file, the space it takes, the drawings in this browser that use it, the open one as *this
+  drawing*, or *not used by any drawing*) and **Delete** (pressed twice when a drawing uses it: that
+  drawing then says *file needed*); **Delete the unused**; the space the pictures take, all the page
+  keeps, and what the browser allows it, and whether it may clear them when short of space. Only
+  drawings saved in this browser are counted. Nothing is deleted but on request.

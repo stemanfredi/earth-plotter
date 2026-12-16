@@ -6,10 +6,10 @@
 
 import { h, store, NARROW } from '../dom.js';
 import { icon, UI_ICON } from '../icons.js';
-import { note, askText, ask } from '../menu.js';
+import { note, askText, ask, dialog } from '../menu.js';
 import { newId } from './document.js';
 import { addImage, imageOf, moveImage, footprint, metresPerPixel, toLonLat, placementOf, fitKind, missesOf, cropToPins } from './images.js';
-import { imageRecord } from '../imagestore.js';
+import { imageRecord, records, forget, pieceBlob, storageState } from '../imagestore.js';
 import { show, hide, TILE_PX, RENDER_PX } from '../imagetiles.js';
 import { placeOnMap, room } from './placemap.js';
 import { CIRC, D2R } from '../geo.js';
@@ -141,7 +141,8 @@ export function createImages(map, drawing, Marker, frame) {
   // ---- the panel's group --------------------------------------------------------------------------
   const list = h('ul', {}), status = h('p', { class: 'note', role: 'status' }), count = h('span', { class: 'count', title: 'Images shown' });
   const block = h('details', { 'data-group': 'images', open: store.get(OPEN) === '1', ontoggle: (e) => store.set(OPEN, e.target.open ? '1' : '0') }, h('summary', {}, h('span', { class: 'gname' }, 'Images'), count),
-    list, h('div', { class: 'imagefoot' }, h('button', { type: 'button', class: 'small', onclick: () => choose(add) }, 'Add image…'), status), picker);
+    list, h('div', { class: 'imagefoot' }, h('div', { class: 'fbuttons' }, h('button', { type: 'button', class: 'small', onclick: () => choose(add) }, 'Add image…'),
+      h('button', { type: 'button', class: 'small', title: 'The pictures kept in this browser: their space, the drawings that use them; delete them', onclick: () => kept() }, 'In this browser…')), status), picker);
   // a row dragged onto another: put before it (the upper half of the row) or after it (the lower);
   // the first row drawn on top. One undo step. With a mouse (a finger: Move up, Move down in its ⋯)
   let dragged = null;
@@ -198,6 +199,44 @@ export function createImages(map, drawing, Marker, frame) {
     status.hidden = !busy;
   }
   render();
+
+  // ---- the pictures kept in this browser ----------------------------------------------------------
+  // Each: a preview, its file, the space it takes, the drawings in this browser that use it (or none),
+  // Delete (asked again when a drawing uses it: that drawing then says "file needed"). At the foot,
+  // Delete the unused, the space all take and the browser allows, and whether it may clear them.
+  const MB = (b) => (b == null ? '?' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
+  async function kept() {
+    const body = h('div', { class: 'keptpics' }), urls = [];
+    const gone = async (shas) => { for (const sha of shas) { await forget(sha); recs.delete(sha); } sync(); render(); fill(); };
+    async function fill() {
+      const [all, state] = await Promise.all([records(), storageState()]), used = drawing.saving.picturesUsed();
+      const names = new Map(drawing.doc.images.map((im) => [im.file.sha256, im.file.name]));
+      urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+      const rows = await Promise.all(all.map(async (r) => {
+        const b = await pieceBlob(r.sha256, r.levels - 1, 0, 0).catch(() => null), url = b ? URL.createObjectURL(b) : null;
+        if (url) urls.push(url);
+        const by = used.get(r.sha256) ?? [];
+        let sure = false;
+        const del = h('button', { type: 'button', class: 'small', onclick: () => {
+          if (by.length && !sure) { sure = true; del.textContent = `Delete: ${by.length > 1 ? `${by.length} drawings use it` : 'a drawing uses it'}`; del.classList.add('warn'); return; }
+          gone([r.sha256]);
+        } }, 'Delete');
+        return h('li', {}, url ? h('img', { src: url, alt: '' }) : h('span', { class: 'noimg' }),
+          h('div', { class: 'kname' }, h('b', {}, r.name || names.get(r.sha256) || `${r.width} × ${r.height} px`),
+            h('span', {}, `${MB(r.stored)} · ${by.length ? `used by ${by.join(', ')}` : 'not used by any drawing'}`)), del);
+      }));
+      const unused = all.filter((r) => !used.has(r.sha256));
+      body.replaceChildren(...[ // (null left out: replaceChildren would write it)
+        all.length ? h('ul', {}, rows) : h('p', {}, 'No pictures kept in this browser.'),
+        unused.length ? h('div', { class: 'fbuttons' }, h('button', { type: 'button', onclick: () => gone(unused.map((r) => r.sha256)) }, `Delete the unused (${unused.length}, ${MB(unused.reduce((n, r) => n + r.stored, 0))})`)) : null,
+        h('p', { class: 'note' }, `Pictures: ${MB(all.reduce((n, r) => n + r.stored, 0))}. This page in all: ${MB(state.used)} of the ${MB(state.quota)} this browser allows it.`,
+          state.persisted === false ? ' This browser may clear what the page keeps when it runs short of space: a drawing would then ask for its pictures again.' : ''),
+        h('p', { class: 'note' }, 'Only drawings saved in this browser are counted: a drawing kept only as a file asks for its pictures again once they are deleted.')].filter(Boolean));
+    }
+    await fill();
+    await dialog('Pictures in this browser', () => body, [], 'Close');
+    urls.forEach((u) => URL.revokeObjectURL(u));
+  }
 
   return {
     block,

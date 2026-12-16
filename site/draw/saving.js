@@ -50,6 +50,17 @@ export class Saving {
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
   }
+  // the pictures the drawings in this browser use (images.js): sha256 → [their titles, the open one
+  // 'this drawing', as it is now, saved or not]; read from each one's text, not parsed
+  picturesUsed() {
+    const used = new Map(), add = (sha, title) => { const t = used.get(sha) ?? []; if (!t.includes(title)) t.push(title); used.set(sha, t); };
+    for (const x of this.list()) {
+      const title = x.open ? 'this drawing' : x.title?.trim() || 'Untitled';
+      if (x.open) { for (const im of this.d.doc.images) add(im.file.sha256, title); continue; }
+      for (const [, sha] of (store.get(KEY(x.id)) ?? '').matchAll(/"sha256":\s*"([0-9a-fA-F]{64})"/g)) add(sha.toLowerCase(), title);
+    }
+    return used;
+  }
   // the drawings, the one changed last first: [{ id, title, modified, size, open }]
   list() {
     const index = readIndex();

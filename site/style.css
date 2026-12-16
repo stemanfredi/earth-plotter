@@ -345,6 +345,14 @@ dialog.dreport ul { max-height: 40vh; overflow-y: auto; margin: 0; padding-left:
 [data-group="images"] li.drop { box-shadow: inset 0 2px 0 var(--accent); } /* dropped here: just before this image (over it) */
 [data-group="images"] li.dropafter { box-shadow: inset 0 -2px 0 var(--accent); } /* just after it (under it) */
 .imagefoot { padding: 4px 8px 8px 12px; }
+/* Pictures in this browser (draw/imagepanel.js): a row each, its preview, its file and use, Delete */
+.keptpics ul { list-style: none; margin: 0 0 8px; padding: 0; max-height: 50vh; overflow-y: auto; }
+.keptpics li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.keptpics img, .keptpics .noimg { width: 64px; height: 44px; object-fit: contain; background: var(--bg2); flex: none; }
+.keptpics .kname { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; }
+.keptpics .kname b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keptpics .kname span { color: var(--soft); }
+.keptpics button.warn { color: var(--warn); border-color: var(--warn); }
 .imagefoot .note { margin: 4px 0 0; font-size: 12px; }
 .imagefoot .note:empty { display: none; }
 dialog .fbuttons { margin-top: 14px; }

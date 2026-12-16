@@ -28,7 +28,9 @@ in the browser to open it without a connection: the base map, relief and
 contours, depths and isobaths, and seamarks. Draw points,
 shapes of real size, lines, areas and labels; keep them in groups; attach
 lines to what they touch; place copies along a line and connect them to
-roots. Read a line's elevation profile, at sea and on land. Export the view as a picture, as GIS data
+roots. Read a line's elevation profile, at sea and on land. Lay your own pictures on the
+map, a scanned chart or a photo, placed by eye or pinned at points you know, how
+well they agree said in metres. Export the view as a picture, as GIS data
 that QGIS opens, or your drawing as GeoJSON. Install the page as an app on a
 phone.
 
@@ -39,7 +41,8 @@ which needs your own free ArcGIS key ([docs/esri-key.md](docs/esri-key.md)).
 
 ## Privacy
 
-Drawings, saved areas and your location stay in your browser; tile requests
+Drawings, saved areas, your own pictures and your location stay in your browser (a
+drawing keeps where a picture lies, never the picture); tile requests
 tell each provider which area you are looking at, and place names you type go
 to the search provider. An Esri key, if you add one, stays in your browser and
 goes only to Esri. The About dialog in the page says in full what leaves

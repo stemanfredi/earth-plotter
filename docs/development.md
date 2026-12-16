@@ -15,6 +15,7 @@ npm test            # unit tests, offline (also that what npm run vendor writes 
 npm run lint        # ESLint's recommended rules
 npm run smoke       # end-to-end in headless Chrome, against the live providers
 npm run draw        # the drawing tools in headless Chrome, the network blocked
+npm run images      # the user's images (pictures the test draws), the same way
 npm run ui          # layout at phone, tablet and desktop widths: no overlaps, 44 px targets; the network blocked
 npm run tiles-check # elevation tiles of known trouble spots: seams, zooms, lakes
 npm run perf        # how long the depth layers take to draw

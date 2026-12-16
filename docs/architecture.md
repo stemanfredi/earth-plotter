@@ -61,6 +61,19 @@ The map is Web Mercator, so the scale bar is exact only at the centre
 latitude, and the scale bar says so ("≈", in orange) when the scale varies
 across the view.
 
+**The user's pictures stay in the browser.** A picture laid on the map (a
+scanned chart, a photo) is cut once, in a worker, into a pyramid of pieces kept
+in IndexedDB (`site/imagestore.js`, `imagecut-worker.js`), known by its file's
+SHA-256; the drawing keeps only where it lies: its pins or a placement by eye,
+the fit (affine, or perspective from five pins), the crop (`site/draw/images.js`;
+the file: [drawing-format.md](drawing-format.md) §7.7). One painter
+(`site/imagepaint.js`) draws the pieces through any placement, a perspective in
+cells within a quarter of a pixel: in two workers for the map's tiles, made at
+twice their size (`imagetiles.js`, `imagetile-worker.js`), and on the page,
+redrawn with each frame, while a picture is placed (`site/draw/placemap.js`).
+How well the pins agree is measured with each pin left out of the fit it is
+checked against, so that a wrong pin shows its own error.
+
 **The drawing is a document.** `site/draw/` holds what the user draws as
 plain data under the five rules of The model ([drawing-format.md](drawing-format.md),
 which is also its file's contract). Operations on it are pure functions

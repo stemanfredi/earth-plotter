@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "smoke": "node test/smoke.mjs",
     "draw": "node test/draw.mjs",
+    "images": "node test/images.mjs",
     "ui": "node test/ui.mjs",
     "tiles-check": "node test/tiles-check.mjs",
     "perf": "node test/perf.mjs",

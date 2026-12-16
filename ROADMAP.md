@@ -216,6 +216,24 @@ Also found, for later: Open-Meteo's ERA5 waves from 1940 (0.5°); EMODnet
 Physics' buoys (ERDDAP, CORS, CC BY) beside the model near the area;
 IBTrACS's cyclone tracks (NOAA, CSV; licence to read).
 
+## Images
+
+Pictures laid on the map (docs/drawing-ui.md §11). Left out, each a step of its own:
+
+- **A datum per image** for typed positions: older charts on ED50 or Roma 40
+  are about 100 m off near Taranto if typed as WGS 84 (the card says so). A
+  conversion is good to a few metres only with each country's parameters.
+- **A magnifier while placing**: the picture is sharp at any zoom, so zooming
+  does its work; a loupe at the pointer would save the zooming in and out.
+- **A pin snapped to the frame's corner** or a grid crossing (lines found in
+  the picture near the click).
+- **A drawing with its pictures in one file** (a zip of the GeoJSON and the
+  pictures), to move a drawing between browsers whole: a second file type.
+- **Pinning with a finger, tried on a phone**: the targets are sized for it,
+  not yet tried on a device.
+- Curved fits (rubber-sheeting through every pin): left out on purpose, as
+  they make any pins agree and so hide a wrong one.
+
 ## Drawing
 
 - **A drawing as a viewer page**: a standalone HTML file holding the map and

@@ -63,6 +63,7 @@ jobs:
         env:
           STRICT: ${{ github.event_name == 'schedule' && '1' || '' }} # a run by hand is a redeploy: a provider's outage must not block it
       - run: npm run draw            # the drawing tools, every request but the site's own aborted: no retry
+      - run: npm run images          # the user's images on pictures it draws, the same way: no retry
       - run: npm run ui              # no overlaps, 44 px targets, 390/820/1280 px; without the network: no retry
       - if: github.event_name == 'schedule'   # live data, weekly only (a manual run is a redeploy)
         run: npm run tiles-check     # known trouble spots: seams, zooms, lakes (live data, weekly)

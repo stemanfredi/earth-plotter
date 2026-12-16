@@ -867,7 +867,7 @@ function groupBlock(g) {
 }
 const groupEls = GROUPS.map(groupBlock);
 menu.append(...groupEls);
-images = createImages(map, drawing, maplibregl.Marker);
+images = createImages(map, drawing, maplibregl.Marker, frame);
 menu.append(images.block); // the user's own, after the catalogue's groups (on the map: over the base, under the rest)
 
 // the panel and what follows the state (the time line, status marks, legends), after a change of
@@ -1112,6 +1112,7 @@ window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || typing(e.target) || e.target.closest?.('#side, #props')) return; // from a panel's control (a button, a box ticked): its own (WCAG 2.1.4)
   const k = keyEntry(e.key);
   if (!k?.open && !k?.tool) return;
+  if (k.tool && drawing.suspended) return; // an image being placed: no tool meanwhile
   if (k.open === 'search') { e.preventDefault(); setFinding(true); }
   else if (['layers', 'elements', 'draw'].includes(k.open)) frame.toggleTab(k.open);
   else if (k.open === 'props') frame.setProps(!frame.props);

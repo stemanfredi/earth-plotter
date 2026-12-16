@@ -188,3 +188,10 @@ export function addImage(doc, id, { name, size, sha256 }, width, height) {
   return im;
 }
 export const imageOf = (doc, id) => doc.images.find((im) => im.id === id) ?? null;
+// an image moved in the list (the first drawn on top): to index i of the list as it is without it
+export function moveImage(doc, id, i) {
+  const k = doc.images.findIndex((im) => im.id === id);
+  if (k < 0) return;
+  const [im] = doc.images.splice(k, 1);
+  doc.images.splice(Math.max(0, Math.min(doc.images.length, i)), 0, im);
+}

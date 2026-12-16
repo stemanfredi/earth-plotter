@@ -556,7 +556,7 @@ export function drawView(root, ctx) {
 
   // ---- keys ----------------------------------------------------------------------------------
   window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || document.querySelector('dialog[open]')) return; // a control's own key (a table's Ctrl Delete, a menu's ↓)
+    if (e.defaultPrevented || document.querySelector('dialog[open]') || drawing.suspended) return; // a control's own key (a table's Ctrl Delete, a menu's ↓); an image being placed: its own keys
     const typed = typing(e.target); // a box ticked is no typing: the keys stay the drawing's
     const mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z')) {

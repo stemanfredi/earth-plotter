@@ -4,11 +4,11 @@
 // other layer (the first in the list on top). The pixels: imagestore.js, cut by imagecut-worker.js,
 // drawn by imagetiles.js.
 
-import { h, store } from '../dom.js';
+import { h, store, NARROW } from '../dom.js';
 import { icon, UI_ICON } from '../icons.js';
 import { note, askText, ask } from '../menu.js';
 import { newId } from './document.js';
-import { addImage, imageOf, footprint, metresPerPixel, toLonLat, placementOf, fitKind, missesOf, cropToPins } from './images.js';
+import { addImage, imageOf, moveImage, footprint, metresPerPixel, toLonLat, placementOf, fitKind, missesOf, cropToPins } from './images.js';
 import { imageRecord } from '../imagestore.js';
 import { show, hide, TILE_PX, RENDER_PX } from '../imagetiles.js';
 import { placeOnMap, room } from './placemap.js';
@@ -34,7 +34,7 @@ function cut(file, progress) {
   return p;
 }
 
-export function createImages(map, drawing, Marker) {
+export function createImages(map, drawing, Marker, frame) {
   const recs = new Map(); // sha256 → its record (imagestore.js), or null: not in this browser
   const recOf = async (sha) => { if (!recs.has(sha)) recs.set(sha, (await imageRecord(sha).catch(() => null)) ?? null); return recs.get(sha); };
   const onMap = new Map(); // image id → the key its layer draws (imagetiles.js show)
@@ -125,13 +125,16 @@ export function createImages(map, drawing, Marker) {
     const im = imageOf(drawing.doc, id), rec = im && (await recOf(im.file.sha256));
     if (!rec || placing) return;
     placing = { id };
-    sync();
+    sync(); render();
     // out of sight: brought into it, clear of the card (in sight, the view is left as it is: zoomed in to be precise)
     if (!first && placementOf(im)) { const box = bboxOf(footprint({ ...im, crop: null })), v = map.getBounds(); if (!(box[0][0] < v.getEast() && box[1][0] > v.getWest() && box[0][1] < v.getNorth() && box[1][1] > v.getSouth())) map.fitBounds(box, { padding: room(map), maxZoom: 18, duration: 0 }); }
+    const fold = NARROW.matches && frame?.tab === 'layers'; // a phone's sheet folded away while placing, back after
+    if (fold) frame.toggleTab('layers');
     const done = await placeOnMap({ map, drawing, Marker, im, rec });
     placing = null;
-    if (done && imageOf(drawing.doc, id)) drawing.change((doc) => { Object.assign(imageOf(doc, id), { pins: done.pins.map((q) => ({ px: [...q.px], at: [...q.at] })), rough: done.rough, opacity: done.opacity }); });
-    else sync();
+    if (fold && !frame.tab) frame.toggleTab('layers');
+    if (done && imageOf(drawing.doc, id)) drawing.change((doc) => { Object.assign(imageOf(doc, id), { pins: done.pins.map((q) => ({ px: [...q.px], at: [...q.at] })), rough: done.rough, fit: done.fit, crop: done.crop, opacity: done.opacity }); });
+    sync(); render(); // its tiles back (also when Done changed nothing)
   }
   const bboxOf = (at) => [[Math.min(...at.map((p) => p[0])), Math.min(...at.map((p) => p[1]))], [Math.max(...at.map((p) => p[0])), Math.max(...at.map((p) => p[1]))]];
 
@@ -139,12 +142,28 @@ export function createImages(map, drawing, Marker) {
   const list = h('ul', {}), status = h('p', { class: 'note', role: 'status' }), count = h('span', { class: 'count', title: 'Images shown' });
   const block = h('details', { 'data-group': 'images', open: store.get(OPEN) === '1', ontoggle: (e) => store.set(OPEN, e.target.open ? '1' : '0') }, h('summary', {}, h('span', { class: 'gname' }, 'Images'), count),
     list, h('div', { class: 'imagefoot' }, h('button', { type: 'button', class: 'small', onclick: () => choose(add) }, 'Add image…'), status), picker);
+  // a row dragged onto another: put before it (the upper half of the row) or after it (the lower);
+  // the first row drawn on top. One undo step. With a mouse (a finger: Move up, Move down in its ⋯)
+  let dragged = null;
+  const target = (e) => { const r = e.target.closest?.('li[data-id]'); if (!r || !dragged || r.dataset.id === dragged) return null; const b = r.getBoundingClientRect(); return { r, after: e.clientY > b.top + b.height / 2 }; };
+  const unmark = () => list.querySelectorAll('.drop, .dropafter').forEach((x) => x.classList.remove('drop', 'dropafter'));
+  list.addEventListener('dragstart', (e) => { if (e.target.closest?.('input, button')) return; dragged = e.target.closest?.('li[data-id]')?.dataset.id ?? null; if (dragged) { e.dataTransfer.setData('application/x-earthplotter-image', dragged); e.dataTransfer.effectAllowed = 'move'; } });
+  list.addEventListener('dragover', (e) => { const t = target(e); if (!t) return; e.preventDefault(); unmark(); t.r.classList.add(t.after ? 'dropafter' : 'drop'); });
+  list.addEventListener('dragleave', (e) => { if (!list.contains(e.relatedTarget)) unmark(); });
+  list.addEventListener('dragend', () => { dragged = null; unmark(); });
+  list.addEventListener('drop', (e) => {
+    const t = target(e);
+    if (!t) return;
+    e.preventDefault();
+    const id = dragged;
+    drawing.change((doc) => { const others = doc.images.filter((x) => x.id !== id), i = others.findIndex((x) => x.id === t.r.dataset.id); moveImage(doc, id, i + (t.after ? 1 : 0)); });
+  });
   const edit = (id, fn) => drawing.change((doc) => { const im = imageOf(doc, id); if (im) fn(im); });
 
-  function row(im) {
+  function row(im, at, count) {
     const rec = recs.get(im.file.sha256), fit = placementOf(im), n = im.pins.length, m = n >= 2 ? missesOf(im.pins, fitKind(im)) : null;
     const sw = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id: `im-${im.id}`, checked: im.visible, onchange: (e) => edit(im.id, (x) => { x.visible = e.target.checked; }) });
-    const hint = rec === null ? 'file needed' : !fit ? 'not placed' : '';
+    const hint = placing?.id === im.id ? 'placing…' : rec === null ? 'file needed' : !fit ? 'not placed' : '';
     const slider = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: im.opacity,
       oninput: (e) => { drawing.preview((doc) => { imageOf(doc, im.id).opacity = +e.target.value; }); if (map.getLayer(layerId(im.id))) map.setPaintProperty(layerId(im.id), 'raster-opacity', +e.target.value); },
       onchange: () => drawing.change(() => {}) }); // the preview made one undo step
@@ -160,16 +179,19 @@ export function createImages(map, drawing, Marker) {
         rec ? h('button', { type: 'button', onclick: () => place(im.id) }, fit ? 'Place again…' : 'Place…') : h('button', { type: 'button', onclick: () => relocate(im.id) }, 'Choose its file…'),
         h('button', { type: 'button', onclick: async () => { const t = await askText('Rename image', 'Name', im.name); if (t != null) edit(im.id, (x) => { x.name = t.trim(); }); } }, 'Rename…'),
         h('button', { type: 'button', onclick: () => { opened.delete(im.id); drawing.change((doc) => { doc.images = doc.images.filter((x) => x.id !== im.id); }); note(`${im.name || 'Image'} removed (Undo brings it back)`); } }, 'Remove')),
+      count > 1 ? h('div', { class: 'fbuttons' }, // the order: the first drawn on top (a finger's way too: rows are dragged with a mouse)
+        h('button', { type: 'button', disabled: at === 0, title: 'Drawn over the image above it', onclick: () => drawing.change((doc) => moveImage(doc, im.id, at - 1)) }, 'Move up'),
+        h('button', { type: 'button', disabled: at === count - 1, title: 'Drawn under the image below it', onclick: () => drawing.change((doc) => moveImage(doc, im.id, at + 1)) }, 'Move down')) : null,
       h('p', {}, h('b', {}, 'File '), `${im.file.name || '—'} · ${im.width.toLocaleString('en')} × ${im.height.toLocaleString('en')} px${rec === null ? ' · not in this browser' : ''}`),
       fit ? h('p', {}, h('b', {}, 'Placed '), `${n >= 2 ? `by ${n} pins${fitKind(im) === 'perspective' ? ', in perspective' : ''}` : n ? 'by eye and one pin' : 'by eye'}${m ? `, agreeing within ${m1(within)} m${m.without ? ' (each against the others)' : ''}` : ''}; a pixel ${ground < 10 ? ground.toFixed(2) : Math.round(ground)} m`) : null);
     const more = h('button', { class: 'more', type: 'button', title: 'Opacity, placing and file', 'aria-label': `More on ${im.name || 'the image'}`, 'aria-expanded': String(opened.has(im.id)),
       onclick: (e) => { info.hidden = !info.hidden; info.hidden ? opened.delete(im.id) : opened.add(im.id); e.currentTarget.setAttribute('aria-expanded', String(!info.hidden)); } }, icon(...UI_ICON.more));
-    return h('li', { class: `item${hint ? ' dim' : ''}` },
+    return h('li', { class: `item${hint ? ' dim' : ''}`, 'data-id': im.id, draggable: count > 1 ? 'true' : 'false' },
       h('div', { class: 'line' }, h('label', { class: 'name', for: sw.id }, im.name || 'Image', h('span', { class: 'hint' }, hint)), more, sw), info);
   }
   async function render() {
     await Promise.all(drawing.doc.images.map((im) => recOf(im.file.sha256)));
-    list.replaceChildren(...drawing.doc.images.map(row));
+    list.replaceChildren(...drawing.doc.images.map((im, i, all) => row(im, i, all.length)));
     const shown = drawing.doc.images.filter((im) => im.visible && recs.get(im.file.sha256) && placementOf(im)).length;
     count.textContent = shown ? String(shown) : '';
     status.textContent = busy;

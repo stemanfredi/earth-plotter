@@ -53,7 +53,7 @@ export class Drawing extends DrawStore {
     this.repointing = null; // { id, index }: the vertex the next click attaches (a label's 0, a line's: its inspector's Attach to…)
     this.picking = null; // the Connect form: what a click on the map picks (roots)
     this.keepSel = false; // a form open: a click on the map changes nothing (the form is filled from what was selected)
-    this.suspended = false; // an image being placed on the map (placemap.js): clicks, drags and hovers are its own
+    this.suspended = null; // an image being placed on the map (placemap.js: { undo, redo }): clicks, drags, hovers, Undo and Redo are its own
     this.currentPlace = null; // the vertex current on the element selected (setPlace)
     this.marksOn = true;
     // what each tool makes, as the Library's item chosen last says (library.js; drawing-ui.md §2): Point a
@@ -420,8 +420,8 @@ export class Drawing extends DrawStore {
   // drag then starts from the drawing so changed
   moving() { return !!this.drag?.moved; }
   pressed() { if (this.drag) this.drag.orig = JSON.stringify(this.doc); }
-  undo() { if (this.moving()) return; if (this.draft) this.undoPoint(); else super.undo(); this.pressed(); }
-  redo() { if (this.moving()) return; super.redo(); this.pressed(); }
+  undo() { if (this.suspended) return this.suspended.undo?.(); if (this.moving()) return; if (this.draft) this.undoPoint(); else super.undo(); this.pressed(); }
+  redo() { if (this.suspended) return this.suspended.redo?.(); if (this.moving()) return; super.redo(); this.pressed(); }
   change(fn) { if (this.moving()) return false; const made = super.change(fn); this.pressed(); return made; }
   // Back one level (Esc, a right-click with nothing to finish, the touch Back): a drag put back, a box
   // dropped, a form closed, Attach to… given up, what is half drawn dropped, else the tool ended, else
@@ -447,7 +447,7 @@ export class Drawing extends DrawStore {
     map.on('contextmenu', (e) => { if (right && Math.hypot(e.point.x - right.x, e.point.y - right.y) <= 3) { if (this.finishesOnDoubleClick() && this.pathPoints().length >= 2) this.finish(); else escape(); } });
     map.on('dblclick', (e) => { if (this.finishesOnDoubleClick()) { e.preventDefault(); this.finish(); } });
     window.addEventListener('keydown', (e) => {
-      if (e.defaultPrevented || typing(e.target) || document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || typing(e.target) || document.querySelector('dialog[open]') || this.suspended) return; // an image being placed: its own keys
       if (e.key === 'Escape') escape(); // with Alt held too: Alt is the key for dragging free of snapping
       else if (e.ctrlKey || e.metaKey || e.altKey || !this.tool) return;
       else if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); this.finish(); } // Enter on a focused button is that button's own click

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const { emptyDoc, idsOf } = await import('../../site/draw/document.js');
 const { parse, serialise, toFile } = await import('../../site/draw/file.js');
 const I = await import('../../site/draw/images.js');
+const { moveImage } = I;
 const { fitOf, toLonLat, toPixel, toMercator, addImage, footprint, outlinePx, metresPerPixel, missesOf, placementOf, roughOf, similarity, turnOf, scaleOf, cropToPins, fitKind } = I;
 const { mercator, unmercator } = await import('../../site/geo.js');
 
@@ -212,4 +213,16 @@ test('metresPerPixel: an affine\'s anywhere; a perspective\'s where asked', () =
   near(metresPerPixel(t), metresPerPixel(t, [9000, 9000]), 1e-12, 'affine');
   assert.ok(metresPerPixel(KEYSTONE, [14000, 4000]) !== metresPerPixel(KEYSTONE, [100, 4000]), 'a keystone: larger on one side');
   void outlinePx;
+});
+
+test('moveImage: an image put at a place in the list (the first drawn on top); out of range: at an end', () => {
+  const doc = emptyDoc();
+  for (const id of ['c', 'b', 'a']) addImage(doc, id, { name: id, size: 1, sha256: SHA }, 10, 10); // each new one on top: a, b, c
+  const order = () => doc.images.map((im) => im.id).join('');
+  assert.equal(order(), 'abc');
+  moveImage(doc, 'c', 0); assert.equal(order(), 'cab');
+  moveImage(doc, 'c', 1); assert.equal(order(), 'acb');
+  moveImage(doc, 'a', 9); assert.equal(order(), 'cba');
+  moveImage(doc, 'x', 0); assert.equal(order(), 'cba', 'unknown: nothing');
+  assert.equal(parse(serialise(doc)).doc.images.map((im) => im.id).join(''), 'cba', 'the file keeps the order');
 });

@@ -472,18 +472,34 @@ A picture of the user's (a scanned chart, a photo) shown on the map, placed by i
     corner (its proportions kept), and a handle on a stalk above its top turns it about its middle
     (freely; Shift: 15° steps); the card says the turn to a tenth of a degree, and **↺ 0°** puts its
     top back to the north. A new picture starts in the middle of the view, not turned.
-  - A click on it **pins** that spot: the pin is then dragged to where the spot is on the map, or
-    given its position typed in the card (as find a place reads it, on WGS 84: the card says so,
-    and that a chart on another datum would be about 100 m off): a corner of a chart's frame, a
-    crossing of its grid, exact by definition, where the map's own coastline may be metres off.
+  - A click on it **pins** that spot. A pin is a crosshair on its spot, letting clicks through, its
+    number beside it up and to the right: the number is what is dragged, to where the spot is on the
+    map; or the pin is given its position typed in the card (as find a place reads it, on WGS 84: the
+    card says so, and that a chart on another datum would be about 100 m off): a corner of a chart's
+    frame, a crossing of its grid, exact by definition, where the map's own coastline may be metres
+    off. **Alt**-dragged, the crosshair goes to another spot of the picture, the pin's position kept
+    (the picture held still meanwhile, then moved so that the new spot lies there). × removes it.
   - One pin holds the picture there: dragging the pin moves it, dragging the picture turns and scales
     it about the pin (↺ 0° too). Two pins fix it; three or more fit a scan's skew; from four each pin
     says how far it lands from its position (from five, placed by the others without it), the worst
     marked and named when it stands clear of the next (four pins cannot say which is off: the card
     says so). Pins far apart fit best.
-  - **Done** keeps the pins, and with fewer than two the placement by eye (no pin is made up);
-    **Cancel** or Esc leaves it as it was. Meanwhile a click or drag on the map is the placing's, not
-    the drawing's.
+  - From five pins the card offers two fits, each with how far its pins agree: **Straight** (shift,
+    scale, turn, skew) and **Perspective** (a keystone too: a scan fed askew, a photo taken at an
+    angle); the one pressed is used.
+  - **Crop…** shows the crop's corners as handles (the picture's corners at first), dragged over the
+    picture onto its frame; meanwhile a click pins nothing. What the crop leaves out is dimmed, its
+    outline dashed, while placing. **Crop to the pins** and **Whole picture** are there too.
+  - **Undo** and **Redo** in the card (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) step through the placing, not
+    the drawing. **Done** keeps it, one change of the drawing (Undo there takes it back whole): the
+    pins, and with fewer than two the placement by eye (no pin is made up), the fit, the crop, the
+    opacity; **Cancel** or Esc leaves it as it was. Meanwhile a click or drag on the map is the
+    placing's, not the drawing's; the image's row says *placing…*.
+  - With a finger, pins' numbers and the handles are larger targets; on a phone the card sits at the
+    foot of the screen.
+- Their order is the list's, the first drawn on top (a new image goes to the top): a row dragged
+  onto another goes just before it or just after it (the half of the row it is dropped on), and an
+  image's ⋯ has **Move up** and **Move down** (a finger's way). One undo step each.
 - Drawn over the base map and its depth shading, under every other layer (the first in the list on
   top), in tiles made in the page by two background workers (a perspective in small cells, each
   within a quarter of a pixel): nothing is fetched or sent. The drawing keeps the placement; the

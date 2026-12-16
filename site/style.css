@@ -317,14 +317,33 @@ dialog.dreport ul { max-height: 40vh; overflow-y: auto; margin: 0; padding-left:
 .placecard .pins input[aria-invalid="true"] { border-color: var(--warn); }
 .placecard .pins .miss { font-family: var(--mono); font-size: 11px; color: var(--soft); white-space: nowrap; }
 .placecard .pins li.worst .miss { color: var(--warn); font-weight: 600; }
-.pinno, .pinmark { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--magenta); color: #fff; font-size: 11px; font-weight: 600; flex: none; }
-.pinmark { border: 2px solid #fff; box-shadow: 0 0 0 1px var(--magenta); cursor: grab; }
+.placehead { display: flex; align-items: center; gap: 4px; }
+.placehead h2 { flex: 1; }
+.placecard .fitchoice { display: flex; margin: 0 0 6px; }
+.placecard .fitchoice button { flex: 1; }
+.placecard .cropbtns { margin: 0 0 6px; }
+.pinno { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: var(--magenta); color: #fff; font-size: 11px; font-weight: 600; flex: none; }
+/* a pin on the map: a crosshair on its spot, letting clicks through; its number up and to the right, what is dragged */
+.pinmark { width: 25px; height: 25px; pointer-events: none; }
+.pinmark::before, .pinmark::after { content: ''; position: absolute; background: var(--magenta); box-shadow: 0 0 0 1px rgba(255,255,255,0.9); }
+.pinmark::before { left: 12px; top: 0; width: 1px; height: 25px; }
+.pinmark::after { top: 12px; left: 0; height: 1px; width: 25px; }
+.pinmark .pinno { position: absolute; left: 18px; top: -14px; pointer-events: auto; cursor: grab; border: 2px solid #fff; }
+.pinmark.respot::before, .pinmark.respot::after { background: var(--accent); } /* Alt-dragged: another spot of the picture */
 .pinhandle { width: 14px; height: 14px; background: #fff; border: 2px solid var(--magenta); cursor: nwse-resize; }
 .pinhandle.c1, .pinhandle.c3 { cursor: nesw-resize; }
 .pinturn { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--magenta); cursor: grab; }
+.crophandle { width: 14px; height: 14px; background: var(--magenta); border: 2px solid #fff; transform: rotate(45deg); cursor: move; }
+@media (pointer: coarse) { /* a finger's targets */
+  .pinmark .pinno { min-width: 32px; height: 32px; border-radius: 16px; font-size: 14px; left: 16px; top: -30px; }
+  .pinhandle, .pinturn, .crophandle { width: 26px; height: 26px; }
+}
 .placecard .turn { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--row); margin-bottom: 4px; }
-@media (max-width: 719px) { .placecard { top: auto; bottom: 8px; max-height: 50%; } }
+@media (max-width: 719px) { .placecard { z-index: 8; top: auto; bottom: calc(var(--bar-h) + 6px); max-height: calc(50% - var(--bar-h)); } } /* a phone: above the dock, over the map's controls (as the panels' sheet) */
 /* the Images group's foot (draw/imagepanel.js) */
+[data-group="images"] li[draggable="true"] > .line { cursor: grab; }
+[data-group="images"] li.drop { box-shadow: inset 0 2px 0 var(--accent); } /* dropped here: just before this image (over it) */
+[data-group="images"] li.dropafter { box-shadow: inset 0 -2px 0 var(--accent); } /* just after it (under it) */
 .imagefoot { padding: 4px 8px 8px 12px; }
 .imagefoot .note { margin: 4px 0 0; font-size: 12px; }
 .imagefoot .note:empty { display: none; }

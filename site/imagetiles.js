@@ -4,7 +4,7 @@
 // (imagetile-worker.js), off the page's thread; one the map no longer needs (panned past) is cancelled.
 
 import { CIRC } from './geo.js';
-import { matrixOf, mul3 } from './imagepaint.js';
+import { mul3 } from './imagepaint.js';
 
 export const TILE_PX = 512; // a tile's size on the map
 // a tile's pixels: twice its size each way, so that a tile shown enlarged (between two zooms the map
@@ -31,7 +31,7 @@ function worker(n) {
 // picture px → Web Mercator metres (its placement) → tile z/x/y's px (y down), px a side
 export function tileMatrix(fit, z, x, y, px = RENDER_PX) {
   const res = CIRC / 2 ** z / px, X0 = -CIRC / 2 + (x * CIRC) / 2 ** z, Y0 = CIRC / 2 - (y * CIRC) / 2 ** z;
-  return mul3([1 / res, 0, -X0 / res, 0, -1 / res, Y0 / res, 0, 0, 1], matrixOf(fit));
+  return mul3([1 / res, 0, -X0 / res, 0, -1 / res, Y0 / res, 0, 0, 1], fit);
 }
 
 export function imageTile({ url }, abortController) {

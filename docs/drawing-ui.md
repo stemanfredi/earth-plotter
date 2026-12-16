@@ -458,9 +458,8 @@ before replacing it (a file's replaces). The user's items live in this browser o
 A picture of the user's (a scanned chart, a photo) shown on the map, placed by its pins or by eye (drawing-format.md §7.7).
 
 - **Layers › Images**, the last group: a row each (its name; hints *not placed*, *file needed*), its
-  switch, and behind its ⋯ its **Opacity** (a new image's 0.6), **Crop to the pins** (the outline
-  round them, three or more; **Whole picture** takes the crop away), **Place…**, **Rename…**,
-  **Remove**, its file and how it is placed: by eye, by eye and one pin, or by its pins and how far
+  switch, and behind its ⋯ its **Opacity** (a new image's 0.6), **Place…** (where its crop is set
+  too), **Rename…**, **Remove**, its file and how it is placed: by eye, by eye and one pin, or by its pins and how far
   they agree; a pixel's size on the ground. **Add image…** under the list, or a picture dropped on the map.
 - Added, the picture is prepared once (cut into pieces kept in this browser; a 250-megapixel scan
   takes seconds), then **placed on the map**, as on tracing paper: the picture over the map (over
@@ -489,7 +488,8 @@ A picture of the user's (a scanned chart, a photo) shown on the map, placed by i
     angle); the one pressed is used.
   - **Crop…** shows the crop's corners as handles (the picture's corners at first), dragged over the
     picture onto its frame; meanwhile a click pins nothing. What the crop leaves out is dimmed, its
-    outline dashed, while placing. **Crop to the pins** and **Whole picture** are there too.
+    outline dashed, while placing. **Crop to the pins** (the outline round them, three or more) and
+    **Whole picture** (no crop) are there too.
   - **Undo** and **Redo** in the card (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) step through the placing, not
     the drawing. **Done** keeps it, one change of the drawing (Undo there takes it back whole): the
     pins, and with fewer than two the placement by eye (no pin is made up), the fit, the crop, the

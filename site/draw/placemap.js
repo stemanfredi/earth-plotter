@@ -14,11 +14,11 @@
 // its placement by eye: images.js roughOf). After each change the ghosts follow the fit, so that adding
 // or taking away a pin never moves the picture.
 
-import { h } from '../dom.js';
-import { fmtPos, parseLatLon } from '../format.js';
+import { h, NARROW } from '../dom.js';
+import { fmtPos, fmtMetres as m1, parseLatLon } from '../format.js';
 import { pieceBlob } from '../imagestore.js';
-import { matrixOf, mul3, apply3, piecesFor, drawPieces, pieceCache } from '../imagepaint.js';
-import { fitOf, toLonLat, toPixel, toMercator, missesOf, roughOf, turnOf, scaleOf, cropToPins, placementOf, MAX_PINS, PERSPECTIVE_PINS } from './images.js';
+import { mul3, apply3, piecesFor, drawPieces, pieceCache } from '../imagepaint.js';
+import { fitOf, fitKind, toLonLat, toPixel, toMercator, missesOf, roughOf, similarity, turnOf, scaleOf, cropToPins, cornersOf, placementOf, FITS, MAX_PINS, PERSPECTIVE_PINS } from './images.js';
 import { mercator, unmercator, D2R, CIRC } from '../geo.js';
 
 const STALK_SRC = 'image-placing-stalk'; // the turning handle's stalk, a map layer
@@ -31,7 +31,7 @@ const UNDO_STEPS = 200;
 // handle. Where a new picture starts, and what Place on a placed one zooms to (imagepanel.js).
 export function room(map) {
   const box = map.getContainer().getBoundingClientRect(), shown = (id) => { const e = document.getElementById(id); return e && !e.hidden && e.offsetWidth ? e.getBoundingClientRect() : null; };
-  const side = shown('side'), props = shown('props'), phone = innerWidth < 720, bar = document.getElementById('bar')?.getBoundingClientRect().bottom ?? box.top;
+  const side = shown('side'), props = shown('props'), phone = NARROW.matches, bar = document.getElementById('bar')?.getBoundingClientRect().bottom ?? box.top;
   return { left: Math.max(0, (side && !phone ? side.right : box.left) - box.left) + 10, right: Math.max(0, box.right - (props && !phone ? props.left : box.right)) + (phone ? 10 : 380),
     top: Math.max(0, bar - box.top) + 40, bottom: phone ? box.height / 2 : 30 };
 }
@@ -42,30 +42,28 @@ export function room(map) {
 // still (the coarsest level first, what is finer over it as it comes).
 export async function placeOnMap({ map, drawing, Marker, im, rec }) {
   const W = im.width, H = im.height;
-  const CORNER_PX = [[0, 0], [W, 0], [W, H], [0, H]], TOP = [W / 2, 0], MIDDLE = [W / 2, H / 2];
+  const CORNER_PX = cornersOf(im), TOP = [W / 2, 0], MIDDLE = [W / 2, H / 2];
   // what placing changes, as one state: what Undo steps back to
   let st = { pins: im.pins.map((p) => ({ px: [...p.px], at: [...p.at] })), ghosts: [{ px: [0, 0] }, { px: [W, H] }], fit: im.fit, crop: im.crop?.map((p) => [...p]) ?? null };
   // where it starts: as placed (by pins or by eye), else in the middle of the view, filling most of it, north up
+  // the ghosts where placement f puts their pixels
+  const hold = (f) => { if (f) st.ghosts.forEach((g) => { g.at = toLonLat(f, g.px); }); };
   const start = placementOf(im);
-  if (start) st.ghosts.forEach((g) => { g.at = toLonLat(start, g.px); });
+  if (start) hold(start);
   else {
     const { left, right, top, bottom } = room(map), box = map.getContainer().getBoundingClientRect();
     const [x0, y1] = mercator(map.unproject([left, top]).toArray()), [x1, y0] = mercator(map.unproject([box.width - right, box.height - bottom]).toArray());
-    const s = 0.9 * Math.min((x1 - x0) / W, (y1 - y0) / H), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    st.ghosts.forEach((g) => { g.at = unmercator([cx + s * (g.px[0] - W / 2), cy - s * (g.px[1] - H / 2)]); });
+    hold(similarity(MIDDLE, [(x0 + x1) / 2, (y0 + y1) / 2], 0.9 * Math.min((x1 - x0) / W, (y1 - y0) / H), 0));
   }
   const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
   const farGhost = () => (dist2(st.ghosts[0].px, st.pins[0].px) > dist2(st.ghosts[1].px, st.pins[0].px) ? st.ghosts[0] : st.ghosts[1]);
-  const kind = () => (st.fit === 'perspective' && st.pins.length >= PERSPECTIVE_PINS ? 'perspective' : 'affine');
+  const kind = () => fitKind(st);
   const fit = () => { const n = st.pins.length; return n >= 2 ? fitOf(st.pins, kind()) : fitOf(n ? [st.pins[0], farGhost()] : st.ghosts); };
-  const settle = () => { const f = fit(); if (f) st.ghosts.forEach((g) => { g.at = toLonLat(f, g.px); }); };
+  const settle = () => hold(fit());
   // the ghosts (and with one pin, the pin) moved by dx, dy metres of Web Mercator
   const shift = (list, dx, dy) => list.forEach((p) => { const [x, y] = mercator(p.at); p.at = unmercator([x + dx, y + dy]); });
   // the ghosts placed so that the picture's pixel ap lies at am (Web Mercator), s metres a pixel, turned t°
-  const turnTo = (ap, am, s, t) => {
-    const c = Math.cos(t * D2R), si = Math.sin(t * D2R);
-    st.ghosts.forEach((g) => { const vx = s * (g.px[0] - ap[0]), vy = -s * (g.px[1] - ap[1]); g.at = unmercator([am[0] + vx * c + vy * si, am[1] - vx * si + vy * c]); });
-  };
+  const turnTo = (ap, am, s, t) => hold(similarity(ap, am, s, t));
 
   // ---- undo, redo: the state before each change ---------------------------------------------------
   const undos = [], redos = [];
@@ -93,7 +91,7 @@ export async function placeOnMap({ map, drawing, Marker, im, rec }) {
     if (view.width !== w || view.height !== hh) { view.width = w; view.height = hh; view.style.width = `${cw}px`; view.style.height = `${ch}px`; }
     vg.setTransform(1, 0, 0, 1, 0, 0);
     vg.clearRect(0, 0, w, hh);
-    const m = mul3(screenMatrix(r), matrixOf(fit()));
+    const m = mul3(screenMatrix(r), fit());
     const { l, list } = piecesFor(rec, m, w, hh), pieces = [];
     const coarse = shownPieces.get(`${COARSE}/0/0`); // the whole picture, coarse: always there under the rest
     if (coarse) pieces.push([COARSE, 0, 0, coarse]); else load(COARSE, 0, 0);
@@ -114,7 +112,8 @@ export async function placeOnMap({ map, drawing, Marker, im, rec }) {
   let shiftKey = false, altKey = false;
   const held = (e) => { shiftKey = e.shiftKey; altKey = e.altKey; };
   window.addEventListener('keydown', held); window.addEventListener('keyup', held);
-  window.addEventListener('blur', () => { shiftKey = altKey = false; });
+  const released = () => { shiftKey = altKey = false; };
+  window.addEventListener('blur', released);
 
   // ---- the marks: pins; while no pin holds it, the corners' squares and the turning handle; crop handles --
   const markers = [];
@@ -248,8 +247,7 @@ export async function placeOnMap({ map, drawing, Marker, im, rec }) {
     const now = mercator([e.lngLat.lng, e.lngLat.lat]);
     if (!st.pins.length) { shift(st.ghosts, now[0] - grab.from[0], now[1] - grab.from[1]); grab.from = now; } else {
       // turned and scaled about the pin: the spot grabbed follows the pointer
-      const f = fitOf([st.pins[0], { px: grab.px, at: [e.lngLat.lng, e.lngLat.lat] }]);
-      if (f) st.ghosts.forEach((g) => { g.at = toLonLat(f, g.px); });
+      hold(fitOf([st.pins[0], { px: grab.px, at: [e.lngLat.lng, e.lngLat.lat] }]));
     }
     update(true);
   };
@@ -267,20 +265,19 @@ export async function placeOnMap({ map, drawing, Marker, im, rec }) {
   for (const [k, f] of Object.entries(events)) map.on(k, f);
 
   // ---- the card: what to do now, the turn, the pins, the fit, the crop, Done -------------------------
-  const m1 = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
   const hint = h('p', { class: 'note' }), list = h('ol', { class: 'pins' });
   const datum = h('p', { class: 'note' }, 'Positions on WGS 84. A chart on another datum (ED50, Roma 40) would be about 100 m off: check the datum note under its title.');
   // the turn, while no two pins decide it: said to a tenth of a degree, and put back to 0 (about the
   // picture's middle, or about its pin)
   const turnText = h('span', {}), zeroBtn = h('button', { type: 'button', class: 'small', title: 'Not turned: its top to the north', onclick: () => {
     step();
-    const f = fit();
-    if (st.pins.length) turnTo(st.pins[0].px, mercator(st.pins[0].at), scaleOf(f), 0); else turnTo(MIDDLE, toMercator(f, MIDDLE), scaleOf(f), 0);
+    const f = fit(), about = st.pins[0]?.px ?? MIDDLE; // one pin: the fit puts it at its position
+    turnTo(about, toMercator(f, about), scaleOf(f), 0);
     update();
   } }, '↺ 0°');
   const turnRow = h('div', { class: 'turn' }, turnText, zeroBtn);
   // the fit, from five pins: each one's agreement, the one pressed used
-  const fitBtns = ['affine', 'perspective'].map((k) => h('button', { type: 'button', onclick: () => { if (st.fit === k) return; step(); st.fit = k; settle(); update(); } }));
+  const fitBtns = FITS.map((k) => h('button', { type: 'button', onclick: () => { if (st.fit === k) return; step(); st.fit = k; settle(); update(); } }));
   const fitRow = h('div', { class: 'seg fitchoice', role: 'group', 'aria-label': 'Fit' }, fitBtns);
   // the crop
   const cropBtn = h('button', { type: 'button', onclick: () => { cropping = !cropping; update(); } });
@@ -348,14 +345,14 @@ export async function placeOnMap({ map, drawing, Marker, im, rec }) {
     // the fit, from five pins: both agreements, the one used pressed
     fitRow.hidden = n < PERSPECTIVE_PINS;
     if (!fitRow.hidden) {
-      ['affine', 'perspective'].forEach((k, i) => {
+      FITS.forEach((k, i) => {
         const mk = missesOf(st.pins, k), w = mk ? Math.max(...mk.misses) : null;
         fitBtns[i].textContent = `${k === 'affine' ? 'Straight' : 'Perspective'}${w == null ? '' : ` · within ${m1(w)} m`}`;
         fitBtns[i].setAttribute('aria-pressed', String(kind() === k));
         fitBtns[i].title = k === 'affine' ? 'Shift, scale, turn and skew: a scan or a photo taken square on' : 'A keystone too: a scan fed askew, a photo taken at an angle';
       });
     }
-    cropBtn.textContent = cropping ? 'Crop: done' : st.crop ? 'Crop…' : 'Crop…';
+    cropBtn.textContent = cropping ? 'Crop: done' : 'Crop…';
     cropBtn.setAttribute('aria-pressed', String(cropping));
     toPinsBtn.disabled = !cropToPins(st.pins);
     wholeBtn.hidden = !st.crop;
@@ -387,10 +384,10 @@ export async function placeOnMap({ map, drawing, Marker, im, rec }) {
     function end(answer) {
       for (const [k, f] of Object.entries(events)) map.off(k, f);
       window.removeEventListener('keydown', key, true);
-      window.removeEventListener('keydown', held); window.removeEventListener('keyup', held);
+      window.removeEventListener('keydown', held); window.removeEventListener('keyup', held); window.removeEventListener('blur', released);
       map.off('zoom', placeHandles);
       markers.forEach((m) => m.remove()); handles.forEach((m) => m.remove()); cropMarks.forEach((m) => m.remove()); card.remove();
-      map.off('render', frame); view.remove();
+      map.off('render', frame); view.remove(); shownPieces.clear();
       if (map.getLayer(STALK_SRC)) map.removeLayer(STALK_SRC);
       if (map.getSource(STALK_SRC)) map.removeSource(STALK_SRC);
       drawing.suspended = null;

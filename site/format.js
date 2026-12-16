@@ -154,4 +154,8 @@ export const rowsText = (head, rows) => [head, ...rows].map((r) => r.map((v) => 
 // a name as part of a file's name: letters, digits and hyphens, at most 60 ('' when none is left)
 export const slug = (t) => t.normalize('NFKD').replace(/[^\p{L}\p{N}\- ]+/gu, '').trim().replace(/\s+/g, '-').slice(0, 60);
 // "1 line", "2 lines"
+// bytes as MB or GB ('?' when not known)
+export const fmtBytes = (b) => (b == null ? '?' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
+// metres to a tenth under 10, else whole
+export const fmtMetres = (m) => (m < 10 ? m.toFixed(1) : String(Math.round(m)));
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;

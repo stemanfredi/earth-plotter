@@ -43,23 +43,11 @@ export const putRecord = (rec) => tx('images', 'readwrite', (t) => t.objectStore
 // an image and its pieces gone from this browser
 export const forget = (sha) => tx(['images', 'pieces'], 'readwrite', (t) => {
   t.objectStore('images').delete(sha);
-  t.objectStore('pieces').delete(IDBKeyRange.bound(`${sha}/`, `${sha}/￿`));
+  t.objectStore('pieces').delete(IDBKeyRange.bound(`${sha}/`, `${sha}/\uffff`));
 });
-// every image held, cut as this page cuts (CUT): [{ sha256, width, height, levels, bytes, stored }], stored
-// the bytes its pieces take (counted once, then kept in its record)
-export async function records() {
-  const all = (await done((await db()).transaction('images').objectStore('images').getAll())).filter((r) => r.cut === CUT);
-  for (const r of all) if (r.stored == null) { r.stored = await storedBytes(r.sha256); await putRecord(r); }
-  return all;
-}
-async function storedBytes(sha) {
-  let n = 0;
-  await new Promise((resolve, reject) => {
-    const q = db().then((d) => d.transaction('pieces').objectStore('pieces').openCursor(IDBKeyRange.bound(`${sha}/`, `${sha}/\uffff`)));
-    q.then((r) => { r.onsuccess = () => { const c = r.result; if (!c) { resolve(); return; } n += c.value?.size ?? 0; c.continue(); }; r.onerror = () => reject(r.error); }, reject);
-  });
-  return n;
-}
+// every image held, cut as this page cuts (CUT): [{ sha256, width, height, levels, bytes, stored, name }],
+// stored the bytes its pieces take
+export const records = async () => (await done((await db()).transaction('images').objectStore('images').getAll())).filter((r) => r.cut === CUT);
 // what the browser lets the page keep: { used, quota } bytes, and whether it keeps it however short of
 // space it runs (persisted); nulls where it does not say
 export async function storageState() {

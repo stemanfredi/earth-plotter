@@ -13,7 +13,7 @@ self.onmessage = async ({ data: { file } }) => {
     const bytes = await file.arrayBuffer();
     const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes));
     const had = await imageRecord(sha256);
-    if (had?.cut === CUT) { self.postMessage({ sha256, width: had.width, height: had.height }); return; }
+    if (had) { self.postMessage({ sha256, width: had.width, height: had.height }); return; }
     try { bmp = await createImageBitmap(new Blob([bytes], { type: file.type })); } catch { throw new Error('This browser could not read the picture (not an image, or too large for it)'); }
     const { width, height } = bmp, levels = levelsOf(width, height);
     const total = levels.reduce((n, [w, h]) => n + Math.ceil(w / PIECE) * Math.ceil(h / PIECE), 0);

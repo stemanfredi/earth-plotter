@@ -53,7 +53,7 @@ export class Drawing extends DrawStore {
     this.repointing = null; // { id, index }: the vertex the next click attaches (a label's 0, a line's: its inspector's Attach to…)
     this.picking = null; // the Connect form: what a click on the map picks (roots)
     this.keepSel = false; // a form open: a click on the map changes nothing (the form is filled from what was selected)
-    this.suspended = null; // an image being placed on the map (placemap.js: { undo, redo }): clicks, drags, hovers, Undo and Redo are its own
+    this.suspended = null; // an image being placed on the map (placemap.js: { undo, redo, canUndo, canRedo }): clicks, drags, hovers, Undo and Redo are its own
     this.currentPlace = null; // the vertex current on the element selected (setPlace)
     this.marksOn = true;
     // what each tool makes, as the Library's item chosen last says (library.js; drawing-ui.md §2): Point a
@@ -420,8 +420,8 @@ export class Drawing extends DrawStore {
   // drag then starts from the drawing so changed
   moving() { return !!this.drag?.moved; }
   pressed() { if (this.drag) this.drag.orig = JSON.stringify(this.doc); }
-  undo() { if (this.suspended) return this.suspended.undo?.(); if (this.moving()) return; if (this.draft) this.undoPoint(); else super.undo(); this.pressed(); }
-  redo() { if (this.suspended) return this.suspended.redo?.(); if (this.moving()) return; super.redo(); this.pressed(); }
+  undo() { if (this.suspended) return this.suspended.undo(); if (this.moving()) return; if (this.draft) this.undoPoint(); else super.undo(); this.pressed(); }
+  redo() { if (this.suspended) return this.suspended.redo(); if (this.moving()) return; super.redo(); this.pressed(); }
   change(fn) { if (this.moving()) return false; const made = super.change(fn); this.pressed(); return made; }
   // Back one level (Esc, a right-click with nothing to finish, the touch Back): a drag put back, a box
   // dropped, a form closed, Attach to… given up, what is half drawn dropped, else the tool ended, else

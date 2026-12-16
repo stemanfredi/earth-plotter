@@ -20,8 +20,6 @@ export function invert3(m) {
 }
 export const apply3 = (m, [x, y]) => { const w = m[6] * x + m[7] * y + m[8]; return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w]; };
 export const isAffine = (m) => m[6] === 0 && m[7] === 0;
-// a placement (draw/images.js: { kind, a…f } or { kind, h }) as a matrix
-export const matrixOf = (t) => (t.kind === 'perspective' ? [...t.h] : [t.a, t.b, t.c, t.d, t.e, t.f, 0, 0, 1]);
 // the affine that matches m at p (its value and its derivatives there), as a matrix
 export function tangent(m, [x, y]) {
   const w = m[6] * x + m[7] * y + m[8], [u, v] = apply3(m, [x, y]);
@@ -29,7 +27,7 @@ export function tangent(m, [x, y]) {
   return [a, b, u - a * x - b * y, d, e, v - d * x - e * y, 0, 0, 1];
 }
 // canvas px per picture px at p: the geometric mean of a pixel's sides there
-const scaleAt = (m, p) => { const t = tangent(m, p); return Math.sqrt(Math.abs(t[0] * t[4] - t[1] * t[3])); };
+export const scaleAt = (m, p) => { const t = tangent(m, p); return Math.sqrt(Math.abs(t[0] * t[4] - t[1] * t[3])); };
 
 // The cells a box of the picture [x0, y0, x1, y1] is drawn in through m: [{ box, t }], t each one's affine
 // (its tangent at its middle), split in four until it is off by under MAX_MISS at the box's corners
@@ -91,7 +89,8 @@ export function drawPieces(g, m, pieces, clip = null) {
 }
 
 // A cache of decoded pieces, the least used dropped past max: get(key) → bitmap or undefined; load(key,
-// make) once; a dropped bitmap is closed (none is held while being drawn: drawing is synchronous)
+// make) once; clear() drops all; a dropped bitmap is closed (none is held while being drawn: drawing is
+// synchronous)
 export function pieceCache(max) {
   const m = new Map(), loading = new Map();
   const touch = (k) => { const v = m.get(k); m.delete(k); m.set(k, v); return v; };
@@ -102,6 +101,7 @@ export function pieceCache(max) {
       if (!loading.has(k)) loading.set(k, make().then((v) => { m.set(k, v); while (m.size > max) { const [old, bmp] = m.entries().next().value; m.delete(old); bmp?.close?.(); } return v; }).finally(() => loading.delete(k)));
       return loading.get(k);
     },
+    clear() { for (const bmp of m.values()) bmp?.close?.(); m.clear(); },
     get size() { return m.size; },
   };
 }

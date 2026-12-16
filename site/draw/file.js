@@ -133,7 +133,7 @@ function read(raw, app, known, now, report) {
     const mine = isObj(own) ? own : null;
     if (mine?.kind === 'image') { // its geometry is only where it lies, for other tools: its pins say it (none while not placed)
       if (doc.images.length >= MAX_IMAGES) { skip(`past ${MAX_IMAGES} images`); return; }
-      const im = attempt('image', fid, (c) => readImage(f, props, mine, idOf(f.id, c), c));
+      const im = attempt('image', fid, (c) => readImage(props, mine, idOf(f.id, c), c));
       if (im) doc.images.push(im);
       return;
     }
@@ -225,8 +225,12 @@ function read(raw, app, known, now, report) {
   return { doc, view };
 }
 
+// a value read (a check's c.skip throws), or null with the reason given to warn
+function orWarn(read, warn) {
+  try { return read(); } catch (e) { if (!(e instanceof Skip)) throw e; warn(e.message); return null; }
+}
 // an image (§7.7): its file's name, size and fingerprint, its size in pixels, its pins
-function readImage(f, props, mine, id, c) {
+function readImage(props, mine, id, c) {
   const file = isObj(mine.file) ? mine.file : {};
   if (typeof file.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(file.sha256)) c.skip('no file fingerprint (sha256)');
   const px = Array.isArray(mine.pixels) ? mine.pixels : [];
@@ -235,9 +239,8 @@ function readImage(f, props, mine, id, c) {
   for (const p of Array.isArray(mine.pins) ? mine.pins : []) {
     if (pins.length >= MAX_PINS) { c.warn(`more than ${MAX_PINS} pins: the rest dropped`); break; }
     if (!isObj(p) || !Array.isArray(p.pixel) || !fin(p.pixel[0]) || !fin(p.pixel[1])) { c.warn('a pin without its pixel dropped'); continue; }
-    let at;
-    try { at = position(p.at, { skip: (r) => { throw new Skip(r); } }, 'pin'); } catch (e) { if (!(e instanceof Skip)) throw e; c.warn(`a pin dropped: ${e.message}`); continue; }
-    pins.push({ px: [p.pixel[0], p.pixel[1]], at });
+    const at = orWarn(() => position(p.at, c, 'pin'), (why) => c.warn(`a pin dropped: ${why}`));
+    if (at) pins.push({ px: [p.pixel[0], p.pixel[1]], at });
   }
   const opacity = mine.opacity === undefined ? IMAGE_D.opacity : fin(mine.opacity) ? clamp(mine.opacity, 0, 1) : (c.warn(`opacity: not a number; ${IMAGE_D.opacity} used`), IMAGE_D.opacity);
   // its fit: perspective only with the pins that check it (one more than fix it)
@@ -250,17 +253,13 @@ function readImage(f, props, mine, id, c) {
     else c.warn('crop: not a list of three corners or more ([x, y] pixels); the whole picture shown');
   }
   // placed by eye: read only while fewer than two pins place it
-  let rough = null;
-  if (mine.rough != null && pins.length < 2) {
-    const r = mine.rough;
-    try {
-      if (!isObj(r)) throw new Skip('not an object');
-      const center = position(r.center, { skip: (why) => { throw new Skip(why); } }, 'center');
-      if (!fin(r.scale) || r.scale <= 0) throw new Skip('scale: not metres above 0');
-      if (!fin(r.turn)) throw new Skip('turn: not a number');
-      rough = { center, scale: r.scale, turn: norm360(r.turn) };
-    } catch (e) { if (!(e instanceof Skip)) throw e; c.warn(`rough placement dropped: ${e.message}`); }
-  }
+  const r = mine.rough, rough = r == null || pins.length >= 2 ? null : orWarn(() => {
+    if (!isObj(r)) c.skip('not an object');
+    const center = position(r.center, c, 'center');
+    if (!fin(r.scale) || r.scale <= 0) c.skip('scale: not metres above 0');
+    if (!fin(r.turn)) c.skip('turn: not a number');
+    return { center, scale: r.scale, turn: norm360(r.turn) };
+  }, (why) => c.warn(`rough placement dropped: ${why}`));
   return { id, name: text(props.name, c, 'name'), file: { name: text(file.name, c, 'file name'), size: Number.isInteger(file.size) && file.size >= 0 ? file.size : 0, sha256: file.sha256.toLowerCase() },
     width: px[0], height: px[1], pins, rough, crop, fit, opacity, visible: mine.visible === undefined || flag(mine.visible, c, 'visible') };
 }

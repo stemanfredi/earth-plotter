@@ -14,6 +14,7 @@
 //   where, the rough scale and turn the rest).
 
 import { mercator, unmercator, D2R, norm360 } from '../geo.js';
+import { apply3, invert3, mul3, scaleAt } from '../imagepaint.js';
 
 export const MAX_IMAGES = 100; // in one drawing
 export const MAX_PINS = 64;
@@ -22,38 +23,22 @@ export const PERSPECTIVE_PINS = 5; // the least a perspective is chosen with: on
 export const IMAGE_D = Object.freeze({ opacity: 0.6, visible: true, fit: 'affine' });
 
 // ---- placements ---------------------------------------------------------------------------------
-// { kind: 'affine', a, b, c, d, e, f }: X = a·x + b·y + c, Y = d·x + e·y + f (y down the picture)
-// { kind: 'perspective', h: [9] }: X = (h0·x + h1·y + h2) / (h6·x + h7·y + h8), Y likewise with h3…h5
-export function toMercator(t, [x, y]) {
-  if (t.kind !== 'perspective') return [t.a * x + t.b * y + t.c, t.d * x + t.e * y + t.f];
-  const h = t.h, w = h[6] * x + h[7] * y + h[8];
-  return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
-}
-export const toLonLat = (t, px) => unmercator(toMercator(t, px));
-// Web Mercator metres → the picture's pixel
-export function toPixel(t, [X, Y]) {
-  if (t.kind !== 'perspective') {
-    const det = t.a * t.e - t.b * t.d, x = X - t.c, y = Y - t.f;
-    return [(t.e * x - t.b * y) / det, (t.a * y - t.d * x) / det];
-  }
-  const g = invert3(t.h), w = g[6] * X + g[7] * Y + g[8];
-  return [(g[0] * X + g[1] * Y + g[2]) / w, (g[3] * X + g[4] * Y + g[5]) / w];
-}
+// A placement is a 3 × 3 matrix, row by row, taking the picture's pixels (y down) to Web Mercator
+// metres: an affine when its last row is 0 0 1 (imagepaint.js: isAffine), else a perspective.
+export const toMercator = apply3;
+export const toLonLat = (t, px) => unmercator(apply3(t, px));
+export const toPixel = (t, X) => apply3(invert3(t), X); // Web Mercator metres → the picture's pixel
 // metres of Web Mercator a pixel covers at px (the geometric mean of its sides; anywhere for an affine)
-export function metresPerPixel(t, px = [0, 0]) {
-  if (t.kind !== 'perspective') return Math.sqrt(Math.abs(t.a * t.e - t.b * t.d));
-  const [X, Y] = toMercator(t, px), [Xx, Yx] = toMercator(t, [px[0] + 1, px[1]]), [Xy, Yy] = toMercator(t, [px[0], px[1] + 1]);
-  return Math.sqrt(Math.abs((Xx - X) * (Yy - Y) - (Xy - X) * (Yx - Y)));
-}
+export const metresPerPixel = (t, px = [0, 0]) => scaleAt(t, px);
 // the similarity that puts pixel ap at am (Web Mercator), s metres a pixel, turned t° clockwise (the
 // picture's up from north)
 export function similarity(ap, am, s, t) {
-  const c = Math.cos(t * D2R), si = Math.sin(t * D2R), a = s * c, b = -s * si, d = -s * si, e = -s * c;
-  return { kind: 'affine', a, b, c: am[0] - a * ap[0] - b * ap[1], d, e, f: am[1] - d * ap[0] - e * ap[1] };
+  const a = s * Math.cos(t * D2R), b = -s * Math.sin(t * D2R); // d = b, e = −a: y runs down the picture, up the map
+  return [a, b, am[0] - a * ap[0] - b * ap[1], b, -a, am[1] - b * ap[0] + a * ap[1], 0, 0, 1];
 }
 // a similarity's (or near one's) turn, degrees clockwise, and scale, metres of Web Mercator a pixel
-export const turnOf = (t) => norm360(Math.atan2(-t.b, t.a) / D2R);
-export const scaleOf = (t) => Math.hypot(t.a, t.b);
+export const turnOf = (t) => norm360(Math.atan2(-t[1], t[0]) / D2R);
+export const scaleOf = (t) => Math.hypot(t[0], t[1]);
 
 // pins [{ px: [x, y], at: [lon, lat] }] → the least-squares placement of that kind, or null (fewer pins
 // than fix it, or pins in a line)
@@ -82,7 +67,7 @@ export function fitOf(pins, kind = 'affine') {
     [d, e] = [(sxY * syy - syY * sxy) / det, (syY * sxx - sxY * sxy) / det];
   }
   if (!Number.isFinite(a * e - b * d) || !(a * e - b * d)) return null;
-  return { kind: 'affine', a, b, c: X0 - a * px0 - b * py0, d, e, f: Y0 - d * px0 - e * py0 };
+  return [a, b, X0 - a * px0 - b * py0, d, e, Y0 - d * px0 - e * py0, 0, 0, 1];
 }
 // the homography through four pins or more, least squares (the linear form, h8 = 1), both sides
 // moved to their means and scaled to about 1 first (Hartley's normalisation: without it the
@@ -104,7 +89,7 @@ function perspectiveOf(pins) {
   const hn = solve(N);
   if (!hn) return null;
   const h = mul3(invert3(B.T), mul3([...hn, 1], A.T)); // back from the scaled sides
-  return h.every(Number.isFinite) && Math.abs(h[8]) > 1e-300 ? { kind: 'perspective', h: h.map((v) => v / h[8]) } : null;
+  return h.every(Number.isFinite) && Math.abs(h[8]) > 1e-300 ? h.map((v) => v / h[8]) : null;
 }
 // Gaussian elimination with partial pivoting of an n × (n + 1) system; null if singular
 function solve(M) {
@@ -122,11 +107,6 @@ function solve(M) {
   }
   return M.map((row, i) => row[n] / row[i]);
 }
-const mul3 = (a, b) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[3 * r] * b[c] + a[3 * r + 1] * b[3 + c] + a[3 * r + 2] * b[6 + c]));
-function invert3(m) {
-  const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
-  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map((v) => v / det);
-}
 
 // ---- how well the pins agree ---------------------------------------------------------------------
 // Each pin's miss, in metres on the ground: with enough pins, measured against the placement the others
@@ -135,9 +115,12 @@ function invert3(m) {
 // while nothing checks them (no more pins than fix the placement).
 export function missesOf(pins, kind = 'affine') {
   const n = pins.length, need = kind === 'perspective' ? 4 : 3;
-  if (n <= need || (kind !== 'perspective' && n < 4)) return null;
+  if (n <= need) return null;
   const miss = (t, p) => { if (!t) return NaN; const [x, y] = toMercator(t, p.px), [X, Y] = mercator(p.at); return Math.hypot(x - X, y - Y) * Math.cos(p.at[1] * D2R); };
-  if (n >= need + 2) return { misses: pins.map((p, i) => miss(fitOf(pins.filter((_, k) => k !== i), kind), p)), without: true };
+  if (n >= need + 2) { // (one left out may leave the rest in a line: then against all)
+    const misses = pins.map((p, i) => miss(fitOf(pins.filter((_, k) => k !== i), kind), p));
+    if (misses.every(Number.isFinite)) return { misses, without: true };
+  }
   const all = fitOf(pins, kind);
   return { misses: pins.map((p) => miss(all, p)), without: false };
 }
@@ -161,8 +144,9 @@ export function roughOf(t, width, height) {
 }
 
 // ---- its crop ------------------------------------------------------------------------------------------
-// the outline drawn, in pixels: its crop, else the whole picture
-export const outlinePx = (im) => im.crop ?? [[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]];
+// the picture's corners, and the outline drawn, in pixels: its crop, else the whole picture
+export const cornersOf = (im) => [[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]];
+export const outlinePx = (im) => im.crop ?? cornersOf(im);
 // where it lies on the map: that outline's positions, or null while it is not placed
 export function footprint(im) {
   const t = placementOf(im);

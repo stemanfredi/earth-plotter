@@ -1,5 +1,5 @@
 // The drawing's images (images.js) in the Layers panel and on the map: a group "Images" (the panel's last) with a row
-// each (its switch; behind its ⋯ its opacity, Place…, crop to the pins, Rename, Remove, its file), and
+// each (its switch; behind its ⋯ its opacity, Place…, Rename, Remove, its order, its file), and
 // Add image…; each placed image a raster layer over the base map and its depth shading, under every
 // other layer (the first in the list on top). The pixels: imagestore.js, cut by imagecut-worker.js,
 // drawn by imagetiles.js.
@@ -8,7 +8,8 @@ import { h, store, NARROW } from '../dom.js';
 import { icon, UI_ICON } from '../icons.js';
 import { note, askText, ask, dialog } from '../menu.js';
 import { newId } from './document.js';
-import { addImage, imageOf, moveImage, footprint, metresPerPixel, toLonLat, placementOf, fitKind, missesOf, cropToPins } from './images.js';
+import { addImage, imageOf, moveImage, footprint, cornersOf, metresPerPixel, toLonLat, placementOf, fitKind, missesOf } from './images.js';
+import { fmtBytes as MB, fmtMetres as m1 } from '../format.js';
 import { imageRecord, records, forget, pieceBlob, storageState } from '../imagestore.js';
 import { show, hide, TILE_PX, RENDER_PX } from '../imagetiles.js';
 import { placeOnMap, room } from './placemap.js';
@@ -42,7 +43,7 @@ export function createImages(map, drawing, Marker, frame) {
   let busy = ''; // what is being prepared, said under the list
 
   // ---- the map ------------------------------------------------------------------------------------
-  // the image being placed (placemap.js), whose tiles are hidden meanwhile (it shows it itself)
+  // the ID of the image being placed (placemap.js), whose tiles are hidden meanwhile (it shows it itself)
   let placing = null;
   let seq = 0;
   async function sync() {
@@ -54,7 +55,7 @@ export function createImages(map, drawing, Marker, frame) {
       const rec = recs.get(im.file.sha256), fit = rec && placementOf(im);
       if (!fit) continue;
       const clip = im.crop;
-      want.set(im.id, { im, rec, fit, clip, visible: im.visible && placing?.id !== im.id, opacity: im.opacity, key: `${im.id}~${hashOf(JSON.stringify([im.file.sha256, fit, clip]))}` });
+      want.set(im.id, { im, rec, fit, clip, visible: im.visible && placing !== im.id, opacity: im.opacity, key: `${im.id}~${hashOf(JSON.stringify([im.file.sha256, fit, clip]))}` });
     }
     for (const [id, key] of onMap) {
       if (want.get(id)?.key === key) continue;
@@ -65,10 +66,10 @@ export function createImages(map, drawing, Marker, frame) {
     for (const { im, rec, fit, clip, visible, opacity, key } of want.values()) {
       if (!onMap.has(im.id)) {
         show(key, { sha: im.file.sha256, rec, fit, clip });
-        const at = (clip ?? [[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]]).map((px) => toLonLat(fit, px)), lons = at.map((q) => q[0]), lats = at.map((q) => q[1]);
+        const at = footprint(im), lons = at.map((q) => q[0]), lats = at.map((q) => q[1]);
         // tiles up to the zoom where a tile's pixels (RENDER_PX a side) are the picture's, at its finest
         // (a perspective's differ); past it, enlarged: the picture has no more to show
-        const z = Math.log2(CIRC / RENDER_PX / Math.min(...[[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]].map((px) => metresPerPixel(fit, px))));
+        const z = Math.log2(CIRC / RENDER_PX / Math.min(...cornersOf(im).map((px) => metresPerPixel(fit, px))));
         map.addSource(layerId(im.id), { type: 'raster', tiles: [`image://${key}/{z}/{x}/{y}`], tileSize: TILE_PX, maxzoom: Math.max(0, Math.min(22, Math.ceil(z))),
           bounds: [Math.min(...lons), Math.max(-85, Math.min(...lats)), Math.max(...lons), Math.min(85, Math.max(...lats))] });
         map.addLayer({ id: layerId(im.id), type: 'raster', source: layerId(im.id), paint: { 'raster-fade-duration': 0 } }, BEFORE);
@@ -124,7 +125,7 @@ export function createImages(map, drawing, Marker, frame) {
   async function place(id, first = false) {
     const im = imageOf(drawing.doc, id), rec = im && (await recOf(im.file.sha256));
     if (!rec || placing) return;
-    placing = { id };
+    placing = id;
     sync(); render();
     // out of sight: brought into it, clear of the card (in sight, the view is left as it is: zoomed in to be precise)
     if (!first && placementOf(im)) { const box = bboxOf(footprint({ ...im, crop: null })), v = map.getBounds(); if (!(box[0][0] < v.getEast() && box[1][0] > v.getWest() && box[0][1] < v.getNorth() && box[1][1] > v.getSouth())) map.fitBounds(box, { padding: room(map), maxZoom: 18, duration: 0 }); }
@@ -133,7 +134,7 @@ export function createImages(map, drawing, Marker, frame) {
     const done = await placeOnMap({ map, drawing, Marker, im, rec });
     placing = null;
     if (fold && !frame.tab) frame.toggleTab('layers');
-    if (done && imageOf(drawing.doc, id)) drawing.change((doc) => { Object.assign(imageOf(doc, id), { pins: done.pins.map((q) => ({ px: [...q.px], at: [...q.at] })), rough: done.rough, fit: done.fit, crop: done.crop, opacity: done.opacity }); });
+    if (done && imageOf(drawing.doc, id)) drawing.change((doc) => { Object.assign(imageOf(doc, id), done); });
     sync(); render(); // its tiles back (also when Done changed nothing)
   }
   const bboxOf = (at) => [[Math.min(...at.map((p) => p[0])), Math.min(...at.map((p) => p[1]))], [Math.max(...at.map((p) => p[0])), Math.max(...at.map((p) => p[1]))]];
@@ -164,18 +165,14 @@ export function createImages(map, drawing, Marker, frame) {
   function row(im, at, count) {
     const rec = recs.get(im.file.sha256), fit = placementOf(im), n = im.pins.length, m = n >= 2 ? missesOf(im.pins, fitKind(im)) : null;
     const sw = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id: `im-${im.id}`, checked: im.visible, onchange: (e) => edit(im.id, (x) => { x.visible = e.target.checked; }) });
-    const hint = placing?.id === im.id ? 'placing…' : rec === null ? 'file needed' : !fit ? 'not placed' : '';
+    const hint = placing === im.id ? 'placing…' : rec === null ? 'file needed' : !fit ? 'not placed' : '';
     const slider = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: im.opacity,
       oninput: (e) => { drawing.preview((doc) => { imageOf(doc, im.id).opacity = +e.target.value; }); if (map.getLayer(layerId(im.id))) map.setPaintProperty(layerId(im.id), 'raster-opacity', +e.target.value); },
       onchange: () => drawing.change(() => {}) }); // the preview made one undo step
     const mid = [im.width / 2, im.height / 2], lat = fit && toLonLat(fit, mid)[1], ground = fit && metresPerPixel(fit, mid) * Math.cos(lat * D2R);
-    const within = m && Math.max(...m.misses), m1 = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
-    const crop = cropToPins(im.pins);
+    const within = m && Math.max(...m.misses);
     const info = h('div', { class: 'info', hidden: !opened.has(im.id) },
       h('label', { class: 'opacity' }, h('span', {}, 'Opacity'), slider),
-      h('div', { class: 'fbuttons' }, // the crop: its own outline (Place brings handles to set it); here, the pins' outline, or none
-        h('button', { type: 'button', disabled: !crop, title: crop ? 'Show only what lies inside the pins' : 'Needs three pins or more', onclick: () => edit(im.id, (x) => { x.crop = crop; }) }, 'Crop to the pins'),
-        im.crop ? h('button', { type: 'button', onclick: () => edit(im.id, (x) => { x.crop = null; }) }, 'Whole picture') : null),
       h('div', { class: 'fbuttons' },
         rec ? h('button', { type: 'button', onclick: () => place(im.id) }, fit ? 'Place again…' : 'Place…') : h('button', { type: 'button', onclick: () => relocate(im.id) }, 'Choose its file…'),
         h('button', { type: 'button', onclick: async () => { const t = await askText('Rename image', 'Name', im.name); if (t != null) edit(im.id, (x) => { x.name = t.trim(); }); } }, 'Rename…'),
@@ -204,7 +201,6 @@ export function createImages(map, drawing, Marker, frame) {
   // Each: a preview, its file, the space it takes, the drawings in this browser that use it (or none),
   // Delete (asked again when a drawing uses it: that drawing then says "file needed"). At the foot,
   // Delete the unused, the space all take and the browser allows, and whether it may clear them.
-  const MB = (b) => (b == null ? '?' : b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
   async function kept() {
     const body = h('div', { class: 'keptpics' }), urls = [];
     const gone = async (shas) => { for (const sha of shas) { await forget(sha); recs.delete(sha); } sync(); render(); fill(); };
@@ -228,8 +224,8 @@ export function createImages(map, drawing, Marker, frame) {
       const unused = all.filter((r) => !used.has(r.sha256));
       body.replaceChildren(...[ // (null left out: replaceChildren would write it)
         all.length ? h('ul', {}, rows) : h('p', {}, 'No pictures kept in this browser.'),
-        unused.length ? h('div', { class: 'fbuttons' }, h('button', { type: 'button', onclick: () => gone(unused.map((r) => r.sha256)) }, `Delete the unused (${unused.length}, ${MB(unused.reduce((n, r) => n + r.stored, 0))})`)) : null,
-        h('p', { class: 'note' }, `Pictures: ${MB(all.reduce((n, r) => n + r.stored, 0))}. This page in all: ${MB(state.used)} of the ${MB(state.quota)} this browser allows it.`,
+        unused.length ? h('div', { class: 'fbuttons' }, h('button', { type: 'button', onclick: () => gone(unused.map((r) => r.sha256)) }, `Delete the unused (${unused.length}, ${MB(unused.reduce((n, r) => n + (r.stored ?? 0), 0))})`)) : null,
+        h('p', { class: 'note' }, `Pictures: ${MB(all.reduce((n, r) => n + (r.stored ?? 0), 0))}. This page in all: ${MB(state.used)} of the ${MB(state.quota)} this browser allows it.`,
           state.persisted === false ? ' This browser may clear what the page keeps when it runs short of space: a drawing would then ask for its pictures again.' : ''),
         h('p', { class: 'note' }, 'Only drawings saved in this browser are counted: a drawing kept only as a file asks for its pictures again once they are deleted.')].filter(Boolean));
     }

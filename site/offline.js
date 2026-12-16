@@ -5,7 +5,7 @@
 // the map from the finished areas. Only the hosts in hosts.js OFFLINE are kept: never the imagery.
 
 import { h, editInPlace } from './dom.js';
-import { slug } from './format.js';
+import { slug, fmtBytes } from './format.js';
 import { icon, UI_ICON } from './icons.js';
 import { HOSTS, OFFLINE_PREFIXES } from './hosts.js';
 import { OMT_TILEJSON, DEM_TILES, DEM_LAND_MAX, DEM_SEA_MAX, OMT_MAX, SEAMARKS_MIN, CONTOURS_MIN, DEM_CREDITS, ISOBATH_MAX, BREAKWATERS, BREAKWATERS_Z } from './catalog.js';
@@ -37,7 +37,6 @@ const manifestOf = async (cache) => (await cache.match(MANIFEST()))?.json(); // 
 // a new area's cache, named by the time it was begun (savedAreas: one never finished goes after an hour)
 const newPack = async () => { const id = `${PACK}${Date.now().toString(36)}`; return { id, cache: await caches.open(id) }; };
 const isBaseTile = (url) => url.startsWith(`${HOSTS.openfreemap}/planet/`); // not the fonts, not the description
-const MB = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
 
 // [west, south, east, north] → the tiles of zoom z it covers, margin tiles more on each side
 export function tilesIn([w, s, e, n], z, margin = 0) {
@@ -178,7 +177,7 @@ async function saveArea({ bounds, from, top, name, signal, progress = () => {} }
     }
     if (signal?.aborted) throw new Error('cancelled');
     if (full) throw new Error('this browser\'s storage is full');
-    if (baseBytes > BASE_BYTES || tiles > BASE_TILES) throw new Error(`the base map is over its ${BASE_TILES.toLocaleString('en')} tiles or ${MB(BASE_BYTES)} here: choose less detail or a smaller view`);
+    if (baseBytes > BASE_BYTES || tiles > BASE_TILES) throw new Error(`the base map is over its ${BASE_TILES.toLocaleString('en')} tiles or ${fmtBytes(BASE_BYTES)} here: choose less detail or a smaller view`);
     if (failed) throw new Error(`${failed} of ${total} could not be fetched`);
     if (!tiles) throw new Error('nothing of the base map was kept'); // never an empty area listed
     const manifest = { name, saved: new Date().toISOString(), bounds, from, top, bytes };
@@ -343,7 +342,7 @@ export function offlineDialog({ map, fit, download }) {
       await render();
     });
     return h('li', {}, name,
-      h('span', { class: 'val' }, `${when(a.saved)} · zooms ${a.from}–${a.top} · ${MB(a.bytes)}`),
+      h('span', { class: 'val' }, `${when(a.saved)} · zooms ${a.from}–${a.top} · ${fmtBytes(a.bytes)}`),
       h('button', { type: 'button', class: 'hact', 'aria-label': `Download ${a.name}`, title: 'Download it as a file: a copy that outlives this browser\'s storage, to open here or on another device (without the seamarks)', disabled: !!saving,
         onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { download(await areaFile(a.id), `offline-area-${slug(a.name) || 'area'}.zip`); } catch (err) { say(`Not written: ${err.message}.`, true); } b.disabled = false; } }, icon(...UI_ICON.download)),
       noConnection() ? '' : h('button', { type: 'button', class: 'hact', 'aria-label': `Update ${a.name}`, title: 'Update: save it again, from the providers', disabled: !!saving || !sw(),
@@ -364,7 +363,7 @@ export function offlineDialog({ map, fit, download }) {
       status,
       h('h3', {}, 'Saved'),
       areas.length ? h('ul', { class: 'drawings' }, areas.map(row)) : h('p', { class: 'note' }, 'None yet. An area\'s file opens with Open › Open a file….'),
-      areas.length && est?.quota ? h('p', { class: 'note' }, `${MB(est.usage || 0)} used of ${MB(est.quota)} this browser allows`) : '',
+      areas.length && est?.quota ? h('p', { class: 'note' }, `${fmtBytes(est.usage || 0)} used of ${fmtBytes(est.quota)} this browser allows`) : '',
       h('div', { class: 'fbuttons' }, h('button', { type: 'button', 'data-keep': '', onclick: () => el.close() }, 'Close')));
   }
   // the focus on Save, or Close when Save is off (opened, or drawn again after the focus was lost to it)
@@ -394,7 +393,7 @@ export function offlineDialog({ map, fit, download }) {
   const saveIt = ({ bounds, from, top, name }, replaces = null) => busy('Saving…', true, async (signal, say) => {
     navigator.storage?.persist?.().catch(() => {}); // asked with the first: the drawings kept too (not waited for: a browser may ask the user)
     await saveArea({ bounds, from, top, name, signal,
-      progress: ({ done, total, bytes }) => say(`Saving… ${Math.round((100 * done) / total)} %, ${MB(bytes)}`) });
+      progress: ({ done, total, bytes }) => say(`Saving… ${Math.round((100 * done) / total)} %, ${fmtBytes(bytes)}`) });
     if (replaces) await deleteArea(replaces);
   }, 'Not saved');
   // closing while saving cancels it (the dialog is what shows it); Esc, or a phone's back, does not close it then

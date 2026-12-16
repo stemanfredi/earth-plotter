@@ -21,22 +21,16 @@ const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${
 const nearAt = (a, b, tol, what) => { near(a[0], b[0], tol, `${what} lon`); near(a[1], b[1], tol, `${what} lat`); };
 // pins made by a placement: pixels, and where it puts them
 const pinsBy = (t, pxs) => pxs.map((px) => ({ px: [...px], at: toLonLat(t, px) }));
-// a keystoned scan: a homography close to the chart's affine
-const KEYSTONE = (() => {
-  const base = fitOf(framePins(CORNERS, EDGES));
-  const [X, Y] = mercator([17.24, 40.45]);
-  // the affine, with a small perspective term along x: the right side a little longer than the left
-  const h = [base.a, base.b, base.c, base.d, base.e, base.f, 3e-7, 0, 1];
-  const w = (x) => h[6] * x + 1; // keep the middle where the affine had it
-  void X; void Y; void w;
-  return { kind: 'perspective', h };
-})();
+// a keystoned scan: the chart's affine with a small perspective term along x (the right side a little
+// longer than the left)
+const KEYSTONE = [...fitOf(framePins(CORNERS, EDGES)).slice(0, 6), 3e-7, 0, 1];
+const isAffine = (t) => t[6] === 0 && t[7] === 0;
 
 // ---- fits -----------------------------------------------------------------------------------------
 
 test('fitOf affine: a frame\'s four corners fit exactly back to their positions; a pixel maps back', () => {
   const pins = framePins(CORNERS, EDGES), f = fitOf(pins);
-  assert.equal(f.kind, 'affine');
+  assert.ok(isAffine(f));
   pins.forEach((p) => nearAt(toLonLat(f, p.px), p.at, 1e-9, 'corner'));
   const px = [7000, 4000], back = toPixel(f, toMercator(f, px));
   near(back[0], px[0], 1e-6, 'x'); near(back[1], px[1], 1e-6, 'y');
@@ -44,7 +38,7 @@ test('fitOf affine: a frame\'s four corners fit exactly back to their positions;
 
 test('fitOf: two pins a similarity (y down the picture is south); too few, in a line or one pixel twice: none', () => {
   const two = fitOf([{ px: [0, 0], at: [0, 0] }, { px: [100, 0], at: [0.001, 0] }]);
-  near(two.a, -two.e, 1e-12, 'same scale in x and y'); near(two.b, 0, 1e-12, 'not turned');
+  near(two[0], -two[4], 1e-12, 'same scale in x and y'); near(two[1], 0, 1e-12, 'not turned');
   assert.ok(toLonLat(two, [0, 100])[1] < 0, 'down the picture is south');
   assert.equal(fitOf([{ px: [0, 0], at: [0, 0] }]), null);
   assert.equal(fitOf([{ px: [0, 0], at: [0, 0] }, { px: [1, 1], at: [1, 1] }, { px: [2, 2], at: [2, 2] }]), null, 'in a line');
@@ -54,7 +48,7 @@ test('fitOf: two pins a similarity (y down the picture is south); too few, in a 
 test('fitOf perspective: a keystone recovered from its pins to a millimetre; three pins fix none; its inverse maps back', () => {
   const pxs = [[1000, 500], [13300, 420], [13360, 8700], [1060, 8780], [7000, 4500], [3000, 7000]];
   const pins = pinsBy(KEYSTONE, pxs), t = fitOf(pins, 'perspective');
-  assert.equal(t.kind, 'perspective');
+  assert.ok(!isAffine(t));
   for (const px of [[0, 0], [14400, 9336], [7200, 100]]) {
     const [x, y] = toMercator(t, px), [X, Y] = toMercator(KEYSTONE, px);
     assert.ok(Math.hypot(x - X, y - Y) < 1e-3, `${px}: ${Math.hypot(x - X, y - Y)} m`);
@@ -128,7 +122,7 @@ test('fitKind: perspective only as chosen and with five pins', () => {
   assert.equal(fitKind({ fit: 'perspective', pins: pins.slice(0, 4) }), 'affine');
   assert.equal(fitKind({ fit: 'perspective', pins }), 'perspective');
   assert.equal(fitKind({ fit: 'affine', pins }), 'affine');
-  assert.equal(placementOf({ fit: 'perspective', pins, width: 1, height: 1 }).kind, 'perspective');
+  assert.ok(!isAffine(placementOf({ fit: 'perspective', pins, width: 1, height: 1 })));
 });
 
 // ---- crop ---------------------------------------------------------------------------------------------
@@ -225,4 +219,12 @@ test('moveImage: an image put at a place in the list (the first drawn on top); o
   moveImage(doc, 'a', 9); assert.equal(order(), 'cba');
   moveImage(doc, 'x', 0); assert.equal(order(), 'cba', 'unknown: nothing');
   assert.equal(parse(serialise(doc)).doc.images.map((im) => im.id).join(''), 'cba', 'the file keeps the order');
+});
+
+test('missesOf: a pin whose leaving out puts the rest in a line: all measured against all', () => {
+  const t = similarity([0, 0], mercator([17, 40]), 1, 0);
+  const pins = pinsBy(t, [[0, 0], [100, 0], [200, 0], [300, 0], [150, 120]]);
+  const m = missesOf(pins);
+  assert.equal(m.without, false);
+  assert.ok(m.misses.every(Number.isFinite));
 });

@@ -140,6 +140,23 @@ test('a label\'s colour: its own, else the default (a group adds nothing)', () =
   assert.deepEqual([c('l1'), c('l2')], ['#123456', '#1f2c36']);
 });
 
+test('the drawing\'s text scale: every label drawn that many times its size, its own size too; in the file, the drawing\'s alone', async () => {
+  const doc = base();
+  withLabel(doc, 'l1', { element: 'a' });
+  withLabel(doc, 'l2', { element: 'a' }, { look: { text: { size: 20 } } });
+  const px = () => labelFeatures(doc, view).filter((x) => x.properties.kind === 'label').map((x) => x.properties.px);
+  assert.deepEqual(px(), [13, 20]);
+  doc.look = { text: { scale: 1.5 } };
+  assert.deepEqual(px(), [19.5, 30]);
+  assert.ok(LOOK_FIELDS.drawing.includes('text.scale') && !LOOK_FIELDS.label.includes('text.scale'), 'set by the drawing only');
+  const { serialise, parse } = await import('../../site/draw/file.js');
+  doc.look = { text: { scale: 9 } };
+  doc.labels[0].look = { text: { scale: 2 } };
+  const back = parse(serialise(doc, null), null, 0);
+  assert.equal(back.doc.look.text.scale, 3, 'clamped to 300 %');
+  assert.equal(back.doc.labels[0].look?.text?.scale, undefined, 'a label\'s own: not kept');
+});
+
 test('deleting what a label points at leaves the label free, where it pointed; a split carries it on', () => {
   const doc = base();
   withLabel(doc, 'l1', { element: 'a' });

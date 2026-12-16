@@ -37,12 +37,12 @@ export const MEASURE_STYLE = Object.freeze({ fill: Object.freeze({ color: MEASUR
   stroke: Object.freeze({ color: MEASURE_COLOUR, opacity: 1, width: 2, dash: 'dashed' }) });
 // A look: how an element is drawn. Every field optional where it is set (an element's, the
 // drawing's); the defaults fill it in. fill, stroke: as a style; text: its name on the map, its values
-// shown, and a label's size, colour (null: the default) and
-// background; offset: a line drawn this many px to the right of where it is (negative: left; 0: on
+// shown, a label's size, colour (null: the default) and background, and (the drawing's) the scale of
+// all its text: names, values and labels drawn this many times their size; offset: a line drawn this many px to the right of where it is (negative: left; 0: on
 // it; display only); scale: a shape a point holds (a circle, a closed line) drawn this many times its
 // size about its point, as a symbol drawn larger than it is: its geometry and values real (display only).
 export const INK = '#1f2c36'; // the UI's ink (style.css --ink), not the chart's (style.js INK): a label's text, and the drawing's handles and drafts (layers.js), follow the page, not the map
-const LOOK_TEXT = Object.freeze({ name: false, values: false, size: 13, color: INK, background: 'halo' });
+const LOOK_TEXT = Object.freeze({ name: false, values: false, size: 13, color: INK, background: 'halo', scale: 1 });
 export const DEFAULT_LOOK = Object.freeze({ fill: DEFAULT_STYLE.fill, stroke: DEFAULT_STYLE.stroke, text: LOOK_TEXT, offset: 0, scale: 1 });
 export const SCALE = [0.1, 100]; // a shape's drawing scale, least and most
 export const SYMBOLS = ['diamond', 'square', 'triangle', 'dot', 'none'];
@@ -57,6 +57,7 @@ export const KINDS = Object.keys(KIND);
 // labels (docs/drawing-format.md §7.5): their leader's end, text size, background
 export const LEADERS = ['arrow', 'none']; // a line to what it points at, an arrow head there; or none
 export const TEXT_SIZE = [8, 48]; // px: a label's text size, least and most
+export const TEXT_SCALES = [0.75, 1, 1.25, 1.5, 2, 3]; // the drawing's text scale, as Display offers it (a file's: from the least to the most)
 export const BACKGROUNDS = ['halo', 'box'];
 export const LABEL_OFFSET = Object.freeze([40, -40]); // px: a new label's text, up and to the right of what it points at
 const NEW_RADIUS = 1000; // a new circle's radius: a neutral starting value
@@ -464,7 +465,7 @@ export const LOOK_FIELDS = {
   circle: [...STYLE_FIELDS, 'text.name', 'text.values', 'scale'],
   line: [...STYLE_FIELDS, 'text.name', 'text.values', 'offset', 'scale'], // a fill only while closed; a scale only held by a point
   label: ['text.size', 'text.color', 'text.background'],
-  drawing: ['text.name', 'offset', 'scale'], // the drawing's own look: what its Display sets, nothing else
+  drawing: ['text.name', 'text.scale', 'offset', 'scale'], // the drawing's own look: what its Display sets, nothing else
 };
 // Move an element (or a group) into the group gid (a shape: into the point gid), or out of any (null):
 // only its membership changes, never its look; never into itself or a group inside it.

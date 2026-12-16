@@ -705,6 +705,18 @@ await section('labels, names, data and totals', async () => {
   await until(() => map.queryRenderedFeatures({ layers: ['draw-name-point'] }).length > 0);
   const named = await dw.evaluate(() => map.queryRenderedFeatures({ layers: ['draw-name-point'] }).length);
   check(byDefault[0] === true && byDefault[1] === undefined && named > 0, `drawing: names on in the drawing's Display, shown for a point with none of its own (${named})`);
+  // the drawing's Text size: names and values at 150 %, a label's own size too; 100 % stores nothing
+  const sizes = () => dw.evaluate(() => [map.getLayoutProperty('draw-name-point', 'text-size'), map.getLayoutProperty('draw-value', 'text-size'),
+    map.querySourceFeatures('drawlabel').find((f) => f.properties.kind === 'label')?.properties.px, drawing.doc.look.text?.scale]);
+  const before = await sizes();
+  await dw.selectOption('.dinspect .fblock:has(h3 .hfold:text-is("Display")) select[aria-label="Text size"]', '1.5');
+  await until((b) => map.getLayoutProperty('draw-name-point', 'text-size') === 16.5 && map.querySourceFeatures('drawlabel').find((f) => f.properties.kind === 'label')?.properties.px === b * 1.5, before[2]);
+  const at150 = await sizes();
+  check(at150[0] === 16.5 && at150[1] === 16.5 && at150[2] === before[2] * 1.5 && at150[3] === 1.5, `Text size 150 %: names, values and labels larger (${before.join(', ')} → ${at150.join(', ')})`);
+  await dw.selectOption('.dinspect .fblock:has(h3 .hfold:text-is("Display")) select[aria-label="Text size"]', '1');
+  await until((b) => map.querySourceFeatures('drawlabel').find((f) => f.properties.kind === 'label')?.properties.px === b, before[2]);
+  const back = await sizes();
+  check(back[0] === 11 && back[1] === 11 && back[2] === before[2] && back[3] === undefined, `Text size 100 %: as before, nothing stored (${back.join(', ')})`);
   // a property added in its Data; the drawing's totals by that key
   await dw.evaluate((id) => drawing.select([id]), nid);
   // Data: folded while it has nothing of the user's (a built-in kind names no library item under it); opened, its empty row

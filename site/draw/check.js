@@ -3,7 +3,7 @@
 // (file.js). Pure: no map, no DOM.
 
 import { norm360, norm180 } from '../geo.js';
-import { DEFAULT_STYLE, MAX_OFFSET, STROKE_WIDTH, DASHES, TEXT_SIZE, SCALE, BACKGROUNDS, LOOK_FIELDS, isoNow } from './document.js';
+import { DEFAULT_STYLE, MAX_OFFSET, STROKE_WIDTH, DASHES, TEXT_SIZE, TEXT_SCALES, SCALE, BACKGROUNDS, LOOK_FIELDS, isoNow } from './document.js';
 
 export const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
@@ -128,6 +128,8 @@ export function look(l, c, kind, style = null) {
     }
     if (fin(t.size)) o.size = Math.max(TEXT_SIZE[0], Math.min(TEXT_SIZE[1], t.size)); // px
     else if (t.size !== undefined) c.warn(`look text size "${shown(t.size)}": not a number of pixels, ignored`);
+    if (fin(t.scale) && t.scale > 0) o.scale = Math.max(TEXT_SCALES[0], Math.min(TEXT_SCALES.at(-1), t.scale));
+    else if (t.scale !== undefined) c.warn(`look text scale "${shown(t.scale)}": not a number above 0, ignored`);
     const bg = oneOf(t.background, BACKGROUNDS, undefined, c, 'look text background');
     if (bg !== undefined) o.background = bg;
     if (t.color != null) { const v = colour(t.color, undefined, c, 'look text colour'); if (v !== undefined) o.color = v; }

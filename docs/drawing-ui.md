@@ -378,7 +378,9 @@ Copies) opens its form (a click on the map picks a root):
   point, so that they stay seen zoomed out (an area drawn is never drawn larger): set on one, on several at once, or in Display for
   every one. Its handles are where it is drawn and set its real size through it; its values, the
   totals, the file and what is attached to it keep the real one. A point's symbol keeps its shapes
-  found at any zoom. A circle's name is on its rim, under its radius (a sector's: at its arc's middle),
+  found at any zoom. **Text size** (Display only, the drawing's: 75 % to 300 %, 100 % to start
+  with) draws all the drawing's text larger or smaller together: names, values and labels, a label
+  set to its own size scaled with the rest; the exports, taken from the map, follow it. A circle's name is on its rim, under its radius (a sector's: at its arc's middle),
   so rings about one centre each show theirs. A point holding outlines has its name centred just under
   them as drawn, on screen (turned, scaled, the map turned: once it stops); another point's name is
   centred below it (else above, right, left). Names collide away; labels are always drawn.

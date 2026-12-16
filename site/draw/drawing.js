@@ -2,13 +2,13 @@
 // layers of layers.js from features.js and labels.js, with the placing tools, clicks, hit testing,
 // dragging and the box (Shift-drag); saved in this browser as it changes (saving.js).
 
-import { find, isShown, LABEL_OFFSET, offsetOf, fewestPlaces, holderOf, canHold, setGroup, isChosen, drawnOf } from './document.js';
+import { find, isShown, lookOf, LABEL_OFFSET, offsetOf, fewestPlaces, holderOf, canHold, setGroup, isChosen, drawnOf } from './document.js';
 import { typing } from '../dom.js';
 import { serialise } from './file.js';
 import { DrawStore } from './store.js';
 import { Saving } from './saving.js';
 import { note } from '../menu.js';
-import { addIcons, measureText, HIT_LAYERS, MARK_LAYERS, CURSOR, SNAP_PX, MID_PX } from './layers.js';
+import { addIcons, measureText, HIT_LAYERS, MARK_LAYERS, SCALED_TEXT_LAYERS, TEXT_PX, CURSOR, SNAP_PX, MID_PX } from './layers.js';
 import { drawParts, valueFeatures } from './features.js';
 import { labelFeatures } from './labels.js';
 import { moveAbout } from '../geodesy.js';
@@ -115,6 +115,9 @@ export class Drawing extends DrawStore {
   render(parts = ALL_PARTS) {
     const p = drawParts(this.doc, this.sel, this.hover, { zoom: this.map.getZoom(), bearing: this.map.getBearing(), midPx: MID_PX, spread: this.spread() }, parts);
     const set = (id, features) => this.map.getSource(id)?.setData({ type: 'FeatureCollection', features });
+    // the drawing's text scale, on the names' and values' layers when it changes (a label's: labels.js)
+    const px = TEXT_PX * lookOf(this.doc, {}).text.scale;
+    if (this.map.getLayer(SCALED_TEXT_LAYERS[0]) && this.map.getLayoutProperty(SCALED_TEXT_LAYERS[0], 'text-size') !== px) for (const id of SCALED_TEXT_LAYERS) this.map.setLayoutProperty(id, 'text-size', px);
     if (parts.base) { set('draw', p.base); this.values = null; this.labelTexts = null; }
     if (parts.zoom) set('drawzoom', p.zoom);
     // the values: again when the drawing changed, or while what is drawn or dragged shows its own (not

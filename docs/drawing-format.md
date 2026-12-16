@@ -131,7 +131,7 @@ An unknown layer, variant, period, data entry or depth is skipped with a warning
 ```json
 { "fill": { "color": "#e8590c", "opacity": 0.15 },
   "stroke": { "color": "#e8590c", "opacity": 1, "width": 1.5, "dash": "solid" },
-  "text": { "name": false, "values": false, "size": 13, "color": "#1f2c36", "background": "halo" },
+  "text": { "name": false, "values": false, "size": 13, "color": "#1f2c36", "background": "halo", "scale": 1 },
   "offset": 0, "scale": 1 }
 ```
 
@@ -141,6 +141,7 @@ An unknown layer, variant, period, data entry or depth is skipped with a warning
 | `text.name` | its name on the map (a group's: everything in it) |
 | `text.values` | its values on the map: a line's legs, a closed line's area and perimeter, a circle's radius |
 | `text.size`, `.color`, `.background` | a label's: 8–48 px; a colour; `halo` or `box` |
+| `text.scale` | the drawing's alone: all its text (names, values, labels, a label's own size too) drawn this many times its size, 0.75–3; display only |
 | `offset` | a line drawn this many pixels to the right of its direction (negative: left), −50 to 50; display only |
 | `scale` | a point's shape drawn this many times its size about its point, 0.1–100; display only (its geometry, values, totals, export and attachments stay real). A shape no point holds is never scaled. |
 
@@ -507,7 +508,7 @@ What a value is when the file leaves it out; writing it with this value means th
 | feature | `kind`; `group`; `visible` | from the geometry; none; `true` |
 | feature | `guide`, `measure` | `false` |
 | default look | fill; stroke | `#e8590c` 0.15; `#e8590c` 1, width 1.5, `solid` |
-| default look | text | `name` `false`, `values` `false`, `size` 13, `color` `#1f2c36`, `background` `halo` |
+| default look | text | `name` `false`, `values` `false`, `size` 13, `color` `#1f2c36`, `background` `halo`, `scale` 1 |
 | default look | `offset`; `scale` | `0`; `1` |
 | guide style | fill; stroke | `#5d6d79` 0.05; `#5d6d79` 1, width 1, `dashed` |
 | measurement style | fill; stroke | `#b0127a` 0.08; `#b0127a` 1, width 2, `dashed` |

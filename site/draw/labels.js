@@ -83,7 +83,7 @@ function labelFeaturesIn(doc, view, sel = new Set(), hover = null, units = 'km',
     if (on && !isShown(doc, on.el)) continue; // a hidden element's label is hidden with it
     if (!texts.has(a.id)) texts.set(a.id, labelText(doc, a, units));
     const text = texts.get(a.id);
-    const lt = lookOf(doc, a).text, px = lt.size, c = lt.color, mark = sel.has(a.id) ? 'sel' : hover === a.id ? 'hover' : '';
+    const lt = lookOf(doc, a).text, px = lt.size * lt.scale, c = lt.color, mark = sel.has(a.id) ? 'sel' : hover === a.id ? 'hover' : '';
     const p = view.project(a.position), o = offsetAt(a, view.zoom), t = [p[0] + o[0], p[1] + o[1]];
     if (text.trim()) pt({ id: a.id, kind: 'label', text, px, c, box: lt.background === 'box' ? 1 : 0, mark }, view.unproject(t));
     if (a.leader !== 'none') {

@@ -6,7 +6,7 @@
 import { h, typing, morph, keepFocus, animate, NARROW } from '../dom.js';
 import { ask, askText, note } from '../menu.js';
 import { FINGER } from './layers.js';
-import { find, elements, groupsOf, membersOf, leavesOf, canHold, label, KIND, lookOf, lookField, setLook, LOOK_FIELDS, SYMBOLS, LABEL_OFFSET, makeGroup, setGroup, moveStep, MAX_RADIUS, MAX_OFFSET, STROKE_WIDTH, TEXT_SIZE, SCALE, linkFrom, setLink, carry, holderOf, ringOf, reading } from './document.js';
+import { find, elements, groupsOf, membersOf, leavesOf, canHold, label, KIND, lookOf, lookField, setLook, LOOK_FIELDS, SYMBOLS, LABEL_OFFSET, makeGroup, setGroup, moveStep, MAX_RADIUS, MAX_OFFSET, STROKE_WIDTH, TEXT_SIZE, TEXT_SCALES, SCALE, linkFrom, setLink, carry, holderOf, ringOf, reading } from './document.js';
 import { partName, lineRef, resolve } from './attach.js';
 import { labelValues, labelText, TOKENS, setOffsetAt } from './labels.js';
 import { totals, breakdown } from './lines.js';
@@ -127,6 +127,8 @@ export function drawView(root, ctx) {
     const tick = (f, text, title) => row(text, check(same(f), (v) => put(f, v), { 'aria-label': text, title }), back(f));
     // Fill and Stroke: rows of the grid like any other (a colour, its opacity), Width and Dash their own
     // an opacity as a percentage (kept as 0 to 1)
+    // the drawing's text scale: as a percentage, of those offered (and a file's own, if another)
+    const scales = (v) => [...new Set([...TEXT_SCALES, v])].sort((a, b) => a - b).map((k) => [k, `${Math.round(k * 100)} %`]);
     const opacity = (f, aria) => [F.number(() => { const v = same(f); return v === null ? null : Math.round(v * 100); }, (v) => put(f, v / 100), aria, { max: 100, placeholder: 'mixed', bad: 'a percentage, 0 to 100', title: 'Opacity' }), funit('%')];
     return section(title, title, {},
       shown('fill.color') ? row('Fill', colour('fill.color', 'Fill colour'), opacity('fill.opacity', 'Fill opacity (%)'), back('fill.color', 'fill.opacity')) : null,
@@ -137,6 +139,7 @@ export function drawView(root, ctx) {
       shown('text.color') ? row('Text colour', colour('text.color', 'Text colour'), back('text.color')) : null,
       shown('text.background') ? row('Background', choice('Background', [['halo', 'Halo', 'A white halo'], ['box', 'Box', 'A white box']], same('text.background'), (v) => put('text.background', v)), back('text.background')) : null,
       shown('text.name') ? tick('text.name', xs.length > 1 || xs[0].kind === 'drawing' ? 'Names on map' : 'Name on map', 'Names are left out where they would collide; zooming in shows them') : null,
+      shown('text.scale') ? row('Text size', select('Text size', scales(same('text.scale')), same('text.scale'), (v) => put('text.scale', +v === 1 ? undefined : +v), { title: 'Every text of the drawing: names, values and labels' }), back('text.scale')) : null,
       shown('text.values') ? tick('text.values', 'Show values', 'Values on the map: each leg\'s length, a closed line\'s area and perimeter, a circle\'s radius') : null,
       shown('offset') ? row('Offset', F.number(() => same('offset'), (v) => put('offset', v), 'Offset (px)', { min: -MAX_OFFSET, max: MAX_OFFSET, placeholder: 'mixed', bad: `pixels from −${MAX_OFFSET} to ${MAX_OFFSET}`,
         title: 'Pixels beside its line, on screen only' }), funit('px'), back('offset')) : null,

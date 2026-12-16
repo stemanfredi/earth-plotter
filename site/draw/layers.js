@@ -117,10 +117,11 @@ const ringLayer = (id, kind) => ({ id, type: 'circle', source: 'drawover', filte
 // what is not made yet: a dashed line in ink
 const draftLayer = (id, kind, opacity = 1) => ({ id, type: 'line', source: 'drawover', filter: ofKind(kind), layout: { 'line-join': 'round' },
   paint: { 'line-color': INK, 'line-opacity': opacity, 'line-width': 2, 'line-dasharray': [3, 2] } });
+export const TEXT_PX = 11; // a name's and a value's text, at a text scale of 1
 // a name on the map (features.js), in its element's colour on a white halo; tests: which names, with
 // the kind; layout: where it is put
 const nameLayer = (id, source, tests, layout) => ({ id, type: 'symbol', source, filter: ['all', ofKind('name'), ...tests],
-  layout: { 'text-field': ['get', 'nm'], 'text-font': FONT, 'text-size': 11, ...layout },
+  layout: { 'text-field': ['get', 'nm'], 'text-font': FONT, 'text-size': TEXT_PX, ...layout },
   paint: { 'text-color': ['get', 'c'], 'text-halo-color': WHITE, 'text-halo-width': HALO_W } });
 // bottom to top: circles, closed lines' fills, lines (guides, the others), the hover band,
 // symbols, handles, the selection's rings; within each, the drawing order (Z)
@@ -197,10 +198,13 @@ export const DRAW_LAYERS = [
   // the values of the elements showing them, and of what is being drawn (features.js valueFeatures):
   // on top of everything
   { id: 'draw-value', type: 'symbol', source: 'drawvalue', filter: ['has', 'label'],
-    layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-anchor': ['get', 'anchor'],
+    layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': TEXT_PX, 'text-anchor': ['get', 'anchor'],
       'text-allow-overlap': true, 'text-ignore-placement': true, 'text-justify': 'center' },
     paint: { 'text-color': '#7a0d55', 'text-halo-color': WHITE, 'text-halo-width': HALO_W } },
 ];
+// the names' and the values' layers, drawn TEXT_PX at the drawing's text scale (a label's own size is scaled
+// where it is placed: labels.js)
+export const SCALED_TEXT_LAYERS = DRAW_LAYERS.filter((l) => l.layout?.['text-size'] === TEXT_PX).map((l) => l.id);
 // what a click can hit, topmost first (drawing-ui.md §5): symbols, lines, closed lines' fills, circles
 export const HIT_LAYERS = DRAW_LAYERS.filter((l) => /^draw-(symbol|polygon|path|guide|linehit|ring|label-text)/.test(l.id)).map((l) => l.id).reverse();
 export const MARK_LAYERS = DRAW_LAYERS.filter((l) => /^draw-(mark|handle|stalk|mid|lhandle)/.test(l.id)).map((l) => l.id);

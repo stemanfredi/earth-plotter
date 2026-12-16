@@ -302,7 +302,8 @@ button.small { min-width: var(--row); padding: 0 8px; font-size: 12px; color: va
 @media (pointer: coarse) { #update:not([hidden]) ~ .dnote { top: calc(var(--bar-h) + 64px); } }
 dialog.dreport { max-width: min(560px, calc(100vw - 32px)); }
 dialog.dreport ul { max-height: 40vh; overflow-y: auto; margin: 0; padding-left: 18px; font-size: 12px; }
-/* Placing an image on the map (draw/placemap.js): a card over the map, the pins numbered, the corner's square */
+/* Placing an image on the map (draw/placemap.js): the picture over the map, a card, the pins numbered, the handles */
+.placeview { position: absolute; left: 0; top: 0; pointer-events: none; }
 .placecard { position: absolute; z-index: 6; top: calc(var(--bar-h) + 8px); right: 8px; width: min(360px, calc(100% - 16px)); max-height: calc(100% - var(--bar-h) - 16px); overflow-y: auto;
   background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 12px; font-size: 13px; }
 .placecard h2 { margin: 0 0 4px; font-size: 14px; }

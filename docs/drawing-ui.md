@@ -463,9 +463,11 @@ A picture of the user's (a scanned chart, a photo) shown on the map, placed by i
   **Remove**, its file and how it is placed: by eye, by eye and one pin, or by its pins and how far
   they agree; a pixel's size on the ground. **Add image…** under the list, or a picture dropped on the map.
 - Added, the picture is prepared once (cut into pieces kept in this browser; a 250-megapixel scan
-  takes seconds), then **placed on the map**, as on tracing paper: the picture over the map,
-  see-through (its Opacity, the same as in its ⋯, kept as left), uncropped, a card over the map
-  saying what to do next.
+  takes seconds), then **placed on the map**, as on tracing paper: the picture over the map (over
+  its labels and the drawing too while placing), see-through (its Opacity, the same as in its ⋯,
+  kept as left), uncropped, drawn at the screen's resolution with each frame (as sharp moving as
+  still, at any zoom: what is not loaded yet shown coarse for a moment), a card over the map saying
+  what to do next. Place on a placed image leaves the view as it is when the picture is in sight.
   - Dragged, it moves. While no pin holds it, a square at each corner scales it about the opposite
     corner (its proportions kept), and a handle on a stalk above its top turns it about its middle
     (freely; Shift: 15° steps); the card says the turn to a tenth of a degree, and **↺ 0°** puts its
@@ -483,7 +485,8 @@ A picture of the user's (a scanned chart, a photo) shown on the map, placed by i
     **Cancel** or Esc leaves it as it was. Meanwhile a click or drag on the map is the placing's, not
     the drawing's.
 - Drawn over the base map and its depth shading, under every other layer (the first in the list on
-  top), in tiles made in the page: nothing is fetched or sent. The drawing keeps the placement; the
+  top), in tiles made in the page by two background workers (a perspective in small cells, each
+  within a quarter of a pixel): nothing is fetched or sent. The drawing keeps the placement; the
   picture stays in the browser it was added in. Opened elsewhere, the row says *file needed*, and
   **Choose its file…** takes it again (another file: asked, keeping its placement).
 - Undo covers adding, placing, removing and each setting.

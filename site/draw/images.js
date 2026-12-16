@@ -45,14 +45,6 @@ export function metresPerPixel(t, px = [0, 0]) {
   const [X, Y] = toMercator(t, px), [Xx, Yx] = toMercator(t, [px[0] + 1, px[1]]), [Xy, Yy] = toMercator(t, [px[0], px[1] + 1]);
   return Math.sqrt(Math.abs((Xx - X) * (Yy - Y) - (Xy - X) * (Yx - Y)));
 }
-// the affine that matches t near px (for what draws only affines: imagetiles.js until it draws in cells)
-export function affineNear(t, px) {
-  if (t.kind !== 'perspective') return t;
-  const [X, Y] = toMercator(t, px), [Xx, Yx] = toMercator(t, [px[0] + 1, px[1]]), [Xy, Yy] = toMercator(t, [px[0], px[1] + 1]);
-  const a = Xx - X, b = Xy - X, d = Yx - Y, e = Yy - Y;
-  return { kind: 'affine', a, b, c: X - a * px[0] - b * px[1], d, e, f: Y - d * px[0] - e * px[1] };
-}
-
 // the similarity that puts pixel ap at am (Web Mercator), s metres a pixel, turned t° clockwise (the
 // picture's up from north)
 export function similarity(ap, am, s, t) {

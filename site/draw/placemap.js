@@ -12,12 +12,13 @@
 
 import { h } from '../dom.js';
 import { fmtPos, parseLatLon } from '../format.js';
-import { paint } from '../imagetiles.js';
+import { pieceBlob } from '../imagestore.js';
+import { matrixOf, mul3, piecesFor, drawPieces, pieceCache } from '../imagepaint.js';
 import { fitOf, toLonLat, toPixel, toMercator, placementOf, missesOf, roughOf, turnOf, scaleOf, MAX_PINS } from './images.js';
 import { mercator, unmercator, D2R, CIRC } from '../geo.js';
 
-const PREVIEW = 2048; // px: the picture shown while it is dragged (the tiles, sharp, once it stops)
-const SRC = 'image-placing';
+const STALK_SRC = 'image-placing-stalk'; // the turning handle's stalk, a map layer
+const SHOWN_PIECES = 64; // decoded pieces kept for the view while placing (a large screen needs ~40)
 
 // The map that shows while placing, as padding in px from the map's edges: not under the side panels
 // nor the bar, nor the card (top right; on a phone, the lower half); 40 px at the top for the turning
@@ -29,10 +30,11 @@ export function room(map) {
     top: Math.max(0, bar - box.top) + 40, bottom: phone ? box.height / 2 : 30 };
 }
 
-// show(fit, dragging): the image's tiles drawn with this fit (dragging: hidden, the preview alone);
-// before: the layer the preview goes under (the image's tiles). Resolves to { pins, rough, opacity },
-// or null (Cancel).
-export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }) {
+// The picture is shown while placed in a canvas over the map's (under the pins and handles), drawn
+// again at each frame of the map from the pieces at its screen's resolution: as sharp moving as still,
+// at any zoom (the coarsest level first, what is finer over it as it comes). Its tiles stay hidden
+// meanwhile (imagepanel.js). Resolves to { pins, rough, opacity }, or null (Cancel).
+export async function placeOnMap({ map, drawing, Marker, im, rec }) {
   const W = im.width, H = im.height;
   const pins = im.pins.map((p) => ({ px: [...p.px], at: [...p.at] }));
   const ghosts = [{ px: [0, 0] }, { px: [W, H] }];
@@ -52,14 +54,33 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
   // every ghost (and with one pin, the pin) moved by dx, dy metres of Web Mercator
   const shift = (list, dx, dy) => list.forEach((p) => { const [x, y] = mercator(p.at); p.at = unmercator([x + dx, y + dy]); });
 
-  // ---- the preview: the picture small, as a canvas the map stretches over its corners -----------
-  const l = Math.max(0, Math.min(rec.levels - 1, Math.ceil(Math.log2(Math.max(W, H) / PREVIEW))));
-  const cw = Math.ceil(W / 2 ** l), ch = Math.ceil(H / 2 ** l), canvas = h('canvas', { width: cw, height: ch });
-  await paint(canvas.getContext('2d'), cw, ch, im.file.sha256, rec, [cw / W, 0, 0, ch / H, 0, 0]);
-  const corners = () => { const f = fit(); return [[0, 0], [W, 0], [W, H], [0, H]].map((p) => toLonLat(f, p)); };
+  // ---- the view: the picture at the screen's resolution, over the map ----------------------------
   let opacity = im.opacity; // the image's own: what the card's slider sets is kept
-  map.addSource(SRC, { type: 'canvas', canvas, coordinates: corners(), animate: false });
-  map.addLayer({ id: SRC, type: 'raster', source: SRC, paint: { 'raster-opacity': opacity, 'raster-fade-duration': 0 } }, map.getLayer(before) ? before : undefined);
+  const view = h('canvas', { class: 'placeview' }), vg = view.getContext('2d');
+  view.style.opacity = opacity;
+  map.getCanvas().after(view); // over the map, under the markers
+  const shownPieces = pieceCache(SHOWN_PIECES), COARSE = rec.levels - 1;
+  const load = (l, i, j) => shownPieces.load(`${l}/${i}/${j}`, async () => createImageBitmap(await pieceBlob(im.file.sha256, l, i, j))).then(() => map.triggerRepaint(), () => {});
+  // Web Mercator metres → the canvas's px: exact from three points (the map's projection is affine in them)
+  function screenMatrix(r) {
+    const c = map.getCenter(), m0 = mercator([c.lng, c.lat]), d = 1000;
+    const p0 = map.project(c), p1 = map.project(unmercator([m0[0] + d, m0[1]])), p2 = map.project(unmercator([m0[0], m0[1] + d]));
+    const a = (p1.x - p0.x) / d, b = (p2.x - p0.x) / d, e = (p1.y - p0.y) / d, f = (p2.y - p0.y) / d;
+    return [r * a, r * b, r * (p0.x - a * m0[0] - b * m0[1]), r * e, r * f, r * (p0.y - e * m0[0] - f * m0[1]), 0, 0, 1];
+  }
+  function frame() {
+    const r = devicePixelRatio || 1, cw = map.getCanvas().clientWidth, ch = map.getCanvas().clientHeight, w = Math.round(cw * r), hh = Math.round(ch * r);
+    if (view.width !== w || view.height !== hh) { view.width = w; view.height = hh; view.style.width = `${cw}px`; view.style.height = `${ch}px`; }
+    vg.setTransform(1, 0, 0, 1, 0, 0);
+    vg.clearRect(0, 0, w, hh);
+    const m = mul3(screenMatrix(r), matrixOf(fit()));
+    const { l, list } = piecesFor(rec, m, w, hh), pieces = [];
+    const coarse = shownPieces.get(`${COARSE}/0/0`); // the whole picture, coarse: always there under the rest
+    if (coarse) pieces.push([COARSE, 0, 0, coarse]); else load(COARSE, 0, 0);
+    if (l < COARSE) for (const [i, j] of list) { const b = shownPieces.get(`${l}/${i}/${j}`); if (b) pieces.push([l, i, j, b]); else load(l, i, j); }
+    drawPieces(vg, m, pieces);
+  }
+  map.on('render', frame);
 
   // ---- a similarity (no pin, or one): its turn and scale, set about a spot ----------------------
   // turn: degrees clockwise from north to the picture's up; scale: metres of Web Mercator a pixel
@@ -85,12 +106,12 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
     const t = turnOf(f) * D2R, [x, y] = toMercator(f, TOP), len = (STALK * CIRC) / (512 * 2 ** map.getZoom());
     return [toLonLat(f, TOP), unmercator([x + len * Math.sin(t), y + len * Math.cos(t)])];
   };
-  map.addSource(`${SRC}-stalk`, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: `${SRC}-stalk`, type: 'line', source: `${SRC}-stalk`, paint: { 'line-color': '#b0127a', 'line-width': 1.5 } });
+  map.addSource(STALK_SRC, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: STALK_SRC, type: 'line', source: STALK_SRC, paint: { 'line-color': '#b0127a', 'line-width': 1.5 } });
   function placeHandles() {
     const f = fit(), on = !pins.length;
     const ends = on ? stalkEnd(f) : null;
-    map.getSource(`${SRC}-stalk`)?.setData({ type: 'FeatureCollection', features: on ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ends } }] : [] });
+    map.getSource(STALK_SRC)?.setData({ type: 'FeatureCollection', features: on ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ends } }] : [] });
     if (on) {
       cornerMarks.forEach((m, k) => { if (m !== held) m.setLngLat(toLonLat(f, CORNER_PX[k])); });
       if (turnMark !== held) turnMark.setLngLat(ends[1]);
@@ -122,11 +143,9 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
   });
   turnMark.on('dragend', () => { held = null; update(); });
 
-  // drawn again after a change; dragging: the tiles hidden, the preview alone, until it stops
+  // drawn again after a change; dragging: the card left as it is until it stops
   function update(dragging = false) {
-    const f = fit();
-    map.getSource(SRC)?.setCoordinates(corners());
-    show(f, dragging);
+    map.triggerRepaint(); // the view drawn again with the map's next frame
     markers.forEach((m, i) => m.setLngLat(pins[i].at));
     placeHandles();
     renderTurn();
@@ -199,7 +218,7 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
     zeroBtn.disabled = a < 0.05;
   }
   const slider = h('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value: opacity, 'aria-label': 'See-through',
-    oninput: (e) => { opacity = +e.target.value; map.setPaintProperty(SRC, 'raster-opacity', opacity); show(fit(), false, opacity); } });
+    oninput: (e) => { opacity = +e.target.value; view.style.opacity = opacity; } });
   const doneBtn = h('button', { type: 'button', class: 'done' }, 'Done'), cancelBtn = h('button', { type: 'button' }, 'Cancel');
   const card = h('div', { class: 'placecard', role: 'dialog', 'aria-label': `Placing ${im.name || 'the image'}` },
     h('h2', {}, `Placing ${im.name || 'the image'}`), hint, turnRow, list, datum,
@@ -257,7 +276,9 @@ export async function placeOnMap({ map, drawing, Marker, im, rec, show, before }
       window.removeEventListener('keydown', keys); window.removeEventListener('keyup', keys);
       map.off('zoom', placeHandles);
       markers.forEach((m) => m.remove()); handles.forEach((m) => m.remove()); card.remove();
-      for (const id of [`${SRC}-stalk`, SRC]) { if (map.getLayer(id)) map.removeLayer(id); if (map.getSource(id)) map.removeSource(id); }
+      map.off('render', frame); view.remove();
+      if (map.getLayer(STALK_SRC)) map.removeLayer(STALK_SRC);
+      if (map.getSource(STALK_SRC)) map.removeSource(STALK_SRC);
       drawing.suspended = false;
       resolve(answer);
     }

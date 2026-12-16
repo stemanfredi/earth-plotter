@@ -8,7 +8,7 @@ import { h, store } from '../dom.js';
 import { icon, UI_ICON } from '../icons.js';
 import { note, askText, ask } from '../menu.js';
 import { newId } from './document.js';
-import { addImage, imageOf, fitOf, footprint, metresPerPixel, toLonLat, placementOf, fitKind, missesOf, cropToPins } from './images.js';
+import { addImage, imageOf, footprint, metresPerPixel, toLonLat, placementOf, fitKind, missesOf, cropToPins } from './images.js';
 import { imageRecord } from '../imagestore.js';
 import { show, hide, TILE_PX } from '../imagetiles.js';
 import { placeOnMap, room } from './placemap.js';
@@ -42,8 +42,7 @@ export function createImages(map, drawing, Marker) {
   let busy = ''; // what is being prepared, said under the list
 
   // ---- the map ------------------------------------------------------------------------------------
-  // the image being placed (placemap.js): drawn with the fit being made, uncropped, see-through;
-  // hidden while dragged (its preview alone) { id, fit, dragging, opacity }
+  // the image being placed (placemap.js), whose tiles are hidden meanwhile (it shows it itself)
   let placing = null;
   let seq = 0;
   async function sync() {
@@ -52,13 +51,10 @@ export function createImages(map, drawing, Marker) {
     if (n !== seq || !map.getLayer(BEFORE)) return; // a newer change; the style not there yet (load: sync again)
     const want = new Map();
     for (const im of ims) {
-      const rec = recs.get(im.file.sha256), p = placing?.id === im.id ? placing : null;
-      let fit = rec && (p ? p.fit : placementOf(im));
+      const rec = recs.get(im.file.sha256), fit = rec && placementOf(im);
       if (!fit) continue;
-      if (fit.kind === 'perspective') fit = fitOf(im.pins); // tiles draw affines only, for now: the pins' affine
-      const clip = !p && im.crop ? im.crop : null;
-      want.set(im.id, { im, rec, fit, clip, visible: p ? !p.dragging : im.visible, opacity: p ? p.opacity : im.opacity,
-        key: p?.dragging && onMap.has(im.id) ? onMap.get(im.id) : `${im.id}~${hashOf(JSON.stringify([im.file.sha256, fit, clip]))}` }); // dragged: its tiles kept, hidden
+      const clip = im.crop;
+      want.set(im.id, { im, rec, fit, clip, visible: im.visible && placing?.id !== im.id, opacity: im.opacity, key: `${im.id}~${hashOf(JSON.stringify([im.file.sha256, fit, clip]))}` });
     }
     for (const [id, key] of onMap) {
       if (want.get(id)?.key === key) continue;
@@ -71,7 +67,7 @@ export function createImages(map, drawing, Marker) {
         show(key, { sha: im.file.sha256, rec, fit, clip });
         const at = (clip ?? [[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]]).map((px) => toLonLat(fit, px)), lons = at.map((q) => q[0]), lats = at.map((q) => q[1]);
         // tiles up to the zoom where a tile's pixel is half the picture's (sharp on a fine screen); past it, enlarged
-        const z = Math.log2(CIRC / TILE_PX / metresPerPixel(fit)) + 1;
+        const z = Math.log2(CIRC / TILE_PX / Math.min(...[[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]].map((px) => metresPerPixel(fit, px)))) + 1; // its finest (a perspective's differ)
         map.addSource(layerId(im.id), { type: 'raster', tiles: [`image://${key}/{z}/{x}/{y}`], tileSize: TILE_PX, maxzoom: Math.max(0, Math.min(22, Math.ceil(z))),
           bounds: [Math.min(...lons), Math.max(-85, Math.min(...lats)), Math.max(...lons), Math.min(85, Math.max(...lats))] });
         map.addLayer({ id: layerId(im.id), type: 'raster', source: layerId(im.id), paint: { 'raster-fade-duration': 0 } }, BEFORE);
@@ -81,7 +77,6 @@ export function createImages(map, drawing, Marker) {
       map.setLayoutProperty(layerId(im.id), 'visibility', visible ? 'visible' : 'none');
     }
     for (const im of [...ims].reverse()) if (onMap.has(im.id)) map.moveLayer(layerId(im.id), BEFORE); // the first on top
-    if (map.getLayer('image-placing')) map.moveLayer('image-placing', placing && map.getLayer(layerId(placing.id)) ? layerId(placing.id) : BEFORE); // the preview under the sharp tiles
   }
   if (map.loaded()) sync(); else map.once('load', sync);
 
@@ -128,10 +123,11 @@ export function createImages(map, drawing, Marker) {
   async function place(id, first = false) {
     const im = imageOf(drawing.doc, id), rec = im && (await recOf(im.file.sha256));
     if (!rec || placing) return;
-    placing = { id, fit: null, dragging: false, opacity: im.opacity };
-    if (!first && placementOf(im)) { const at = footprint({ ...im, crop: null }); map.fitBounds(bboxOf(at), { padding: room(map), maxZoom: 18, duration: 0 }); } // in sight, clear of the card
-    const done = await placeOnMap({ map, drawing, Marker, im, rec, before: layerId(id),
-      show: (fit, dragging, opacity = placing.opacity) => { Object.assign(placing, { fit, dragging, opacity }); sync(); } });
+    placing = { id };
+    sync();
+    // out of sight: brought into it, clear of the card (in sight, the view is left as it is: zoomed in to be precise)
+    if (!first && placementOf(im)) { const box = bboxOf(footprint({ ...im, crop: null })), v = map.getBounds(); if (!(box[0][0] < v.getEast() && box[1][0] > v.getWest() && box[0][1] < v.getNorth() && box[1][1] > v.getSouth())) map.fitBounds(box, { padding: room(map), maxZoom: 18, duration: 0 }); }
+    const done = await placeOnMap({ map, drawing, Marker, im, rec });
     placing = null;
     if (done && imageOf(drawing.doc, id)) drawing.change((doc) => { Object.assign(imageOf(doc, id), { pins: done.pins.map((q) => ({ px: [...q.px], at: [...q.at] })), rough: done.rough, opacity: done.opacity }); });
     else sync();

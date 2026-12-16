@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const P = await import('../../site/imagepaint.js');
-const { tileMatrix, TILE_PX } = await import('../../site/imagetiles.js');
+const { tileMatrix, RENDER_PX } = await import('../../site/imagetiles.js');
 const { fitOf, toMercator } = await import('../../site/draw/images.js');
 const { PIECE } = await import('../../site/imagestore.js');
 const { tileXY } = await import('../../site/geo.js');
@@ -56,10 +56,10 @@ test('tileMatrix: a placement\'s pixel lands in the tile at its place in Web Mer
   const lonlat = [X / 6378137 * 180 / Math.PI, (2 * Math.atan(Math.exp(Y / 6378137)) - Math.PI / 2) * 180 / Math.PI];
   const { x, y } = tileXY(lonlat[0], lonlat[1], z), tx = Math.floor(x), ty = Math.floor(y);
   const [u, v] = P.apply3(tileMatrix(fit, z, tx, ty), px);
-  assert.ok(u >= 0 && u < TILE_PX && v >= 0 && v < TILE_PX, `${u}, ${v} in its tile`);
-  // the next tile east: the same point 512 px to the left
+  assert.ok(u >= 0 && u < RENDER_PX && v >= 0 && v < RENDER_PX, `${u}, ${v} in its tile`);
+  // the next tile east: the same point a tile's width to the left
   const [u2] = P.apply3(tileMatrix(fit, z, tx + 1, ty), px);
-  near(u2, u - TILE_PX, 1e-6, 'one tile on');
+  near(u2, u - RENDER_PX, 1e-6, 'one tile on');
 });
 
 test('pieceCache: at most max kept, the least used dropped and closed; a piece asked twice loaded once', async () => {

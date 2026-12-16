@@ -1,6 +1,6 @@
-// Makes the map's tiles of the user's images (imagetiles.js asks), off the page's thread: each a 512 px
+// Makes the map's tiles of the user's images (imagetiles.js asks), off the page's thread: each a px × px
 // picture of what lies in tile z/x/y, through the image's placement, cut to its crop, encoded as WebP
-// (transparent outside it; PNG where WebP cannot be written). Asked { id, sha, rec, m, clip } (m: the
+// (transparent outside it; PNG where WebP cannot be written). Asked { id, sha, rec, m, clip, px } (m: the
 // picture's pixels → the tile's, imagepaint.js) or { cancel: id }; answers { id, data } or { id, error }.
 // One tile at a time, the newest first: a pan asks for the tiles now in view while the old ones wait,
 // and the map cancels those it no longer needs. Its decoded pieces are kept up to MAX_PIECES.
@@ -9,7 +9,6 @@ import { pieceBlob } from './imagestore.js';
 import { piecesFor, drawPieces, pieceCache } from './imagepaint.js';
 
 const MAX_PIECES = 32; // decoded pieces, each up to 4 MB
-const PX = 512;
 const cache = pieceCache(MAX_PIECES);
 const queue = new Map(); // id → its ask, waiting
 let busy = false;
@@ -31,8 +30,8 @@ async function run() {
   busy = false;
 }
 
-async function tile({ id, sha, rec, m, clip }) {
-  const { l, list } = piecesFor(rec, m, PX, PX);
+async function tile({ id, sha, rec, m, clip, px }) {
+  const { l, list } = piecesFor(rec, m, px, px);
   const pieces = [];
   for (const [i, j] of list) {
     const bmp = await cache.load(`${sha}/${l}/${i}/${j}`, async () => {
@@ -42,7 +41,7 @@ async function tile({ id, sha, rec, m, clip }) {
     });
     pieces.push([l, i, j, bmp]);
   }
-  const c = new OffscreenCanvas(PX, PX);
+  const c = new OffscreenCanvas(px, px);
   drawPieces(c.getContext('2d'), m, pieces, clip);
   const buf = await (await c.convertToBlob({ type: 'image/webp', quality: 0.9 })).arrayBuffer();
   return [{ id, data: buf }, [buf]];

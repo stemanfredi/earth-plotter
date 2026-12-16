@@ -10,7 +10,7 @@ import { note, askText, ask } from '../menu.js';
 import { newId } from './document.js';
 import { addImage, imageOf, footprint, metresPerPixel, toLonLat, placementOf, fitKind, missesOf, cropToPins } from './images.js';
 import { imageRecord } from '../imagestore.js';
-import { show, hide, TILE_PX } from '../imagetiles.js';
+import { show, hide, TILE_PX, RENDER_PX } from '../imagetiles.js';
 import { placeOnMap, room } from './placemap.js';
 import { CIRC, D2R } from '../geo.js';
 
@@ -66,8 +66,9 @@ export function createImages(map, drawing, Marker) {
       if (!onMap.has(im.id)) {
         show(key, { sha: im.file.sha256, rec, fit, clip });
         const at = (clip ?? [[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]]).map((px) => toLonLat(fit, px)), lons = at.map((q) => q[0]), lats = at.map((q) => q[1]);
-        // tiles up to the zoom where a tile's pixel is half the picture's (sharp on a fine screen); past it, enlarged
-        const z = Math.log2(CIRC / TILE_PX / Math.min(...[[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]].map((px) => metresPerPixel(fit, px)))) + 1; // its finest (a perspective's differ)
+        // tiles up to the zoom where a tile's pixels (RENDER_PX a side) are the picture's, at its finest
+        // (a perspective's differ); past it, enlarged: the picture has no more to show
+        const z = Math.log2(CIRC / RENDER_PX / Math.min(...[[0, 0], [im.width, 0], [im.width, im.height], [0, im.height]].map((px) => metresPerPixel(fit, px))));
         map.addSource(layerId(im.id), { type: 'raster', tiles: [`image://${key}/{z}/{x}/{y}`], tileSize: TILE_PX, maxzoom: Math.max(0, Math.min(22, Math.ceil(z))),
           bounds: [Math.min(...lons), Math.max(-85, Math.min(...lats)), Math.max(...lons), Math.min(85, Math.max(...lats))] });
         map.addLayer({ id: layerId(im.id), type: 'raster', source: layerId(im.id), paint: { 'raster-fade-duration': 0 } }, BEFORE);

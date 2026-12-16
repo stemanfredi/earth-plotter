@@ -458,7 +458,8 @@ before replacing it (a file's replaces). The user's items live in this browser o
 A picture of the user's (a scanned chart, a photo) shown on the map, placed by its pins or by eye (drawing-format.md §7.7).
 
 - **Layers › Images**, the last group: a row each (its name; hints *not placed*, *file needed*), its
-  switch, and behind its ⋯ its **Opacity** (a new image's 0.6), **Place…** (where its crop is set
+  switch, and behind its ⋯ its **Opacity** (a new image's 0.6), its **Credit** (who to name for it:
+  added to the map's credits and to exports while it shows in the view), **Place…** (where its crop is set
   too), **Rename…**, **Remove**, its file and how it is placed: by eye, by eye and one pin, or by its pins and how far
   they agree; a pixel's size on the ground. **Add image…** under the list, or a picture dropped on the map.
 - Added, the picture is prepared once (cut into pieces kept in this browser; a 250-megapixel scan

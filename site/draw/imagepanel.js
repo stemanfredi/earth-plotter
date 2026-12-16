@@ -9,7 +9,7 @@ import { icon, UI_ICON } from '../icons.js';
 import { note, askText, ask, dialog } from '../menu.js';
 import { newId } from './document.js';
 import { addImage, imageOf, moveImage, footprint, cornersOf, metresPerPixel, toLonLat, placementOf, fitKind, missesOf } from './images.js';
-import { fmtBytes as MB, fmtMetres as m1 } from '../format.js';
+import { fmtBytes as MB, fmtMetres as m1, escapeHtml } from '../format.js';
 import { imageRecord, records, forget, pieceBlob, storageState } from '../imagestore.js';
 import { show, hide, TILE_PX, RENDER_PX } from '../imagetiles.js';
 import { placeOnMap, room } from './placemap.js';
@@ -171,8 +171,11 @@ export function createImages(map, drawing, Marker, frame) {
       onchange: () => drawing.change(() => {}) }); // the preview made one undo step
     const mid = [im.width / 2, im.height / 2], lat = fit && toLonLat(fit, mid)[1], ground = fit && metresPerPixel(fit, mid) * Math.cos(lat * D2R);
     const within = m && Math.max(...m.misses);
+    const credit = h('input', { type: 'text', value: im.credit, placeholder: 'Whose picture: © its publisher', spellcheck: 'false',
+      onchange: (e) => edit(im.id, (x) => { x.credit = e.target.value.trim(); }) });
     const info = h('div', { class: 'info', hidden: !opened.has(im.id) },
       h('label', { class: 'opacity' }, h('span', {}, 'Opacity'), slider),
+      h('label', { class: 'opacity credit', title: 'Named in the map\'s credits and in exports while the picture shows' }, h('span', {}, 'Credit'), credit),
       h('div', { class: 'fbuttons' },
         rec ? h('button', { type: 'button', onclick: () => place(im.id) }, fit ? 'Place again…' : 'Place…') : h('button', { type: 'button', onclick: () => relocate(im.id) }, 'Choose its file…'),
         h('button', { type: 'button', onclick: async () => { const t = await askText('Rename image', 'Name', im.name); if (t != null) edit(im.id, (x) => { x.name = t.trim(); }); } }, 'Rename…'),
@@ -240,5 +243,7 @@ export function createImages(map, drawing, Marker, frame) {
     changed() { sync(); render(); },
     // a picture dropped on the map
     add,
+    // the credits of the pictures shown that meet the view (meets([w, s, e, n])), as credits' markup
+    credits: (meets) => drawing.doc.images.filter((im) => im.credit && im.visible && onMap.has(im.id) && meets(bboxOf(footprint(im)).flat())).map((im) => escapeHtml(im.credit)),
   };
 }

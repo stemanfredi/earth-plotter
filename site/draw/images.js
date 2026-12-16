@@ -165,9 +165,9 @@ export function cropToPins(pins) {
 
 // ---- the document --------------------------------------------------------------------------------------
 // a new image in the document, at the top of the list (drawn over the others): its file
-// { name, size, sha256 }, its size in pixels; not placed yet
+// { name, size, sha256 }, its size in pixels; not placed yet, no credit (who to name where it shows)
 export function addImage(doc, id, { name, size, sha256 }, width, height) {
-  const im = { id, name: name.replace(/\.[^.]+$/, ''), file: { name, size, sha256 }, width, height, pins: [], rough: null, crop: null, ...IMAGE_D };
+  const im = { id, name: name.replace(/\.[^.]+$/, ''), file: { name, size, sha256 }, width, height, pins: [], rough: null, crop: null, credit: '', ...IMAGE_D };
   doc.images.unshift(im);
   return im;
 }

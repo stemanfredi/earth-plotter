@@ -287,7 +287,8 @@ known by the file's SHA-256; a browser without them asks for the file once and c
   "properties": { "name": "153",
     "earthplotter": { "kind": "image", "file": { "name": "153.jpg", "size": 17059493, "sha256": "…" }, "pixels": [14400, 9336],
       "pins": [ { "pixel": [1124, 751], "at": [17.2191667, 40.4583333] }, … ], "fit": "perspective",
-      "crop": [[1124, 751], [13286, 634], [13334, 8552], [1172, 8633]], "opacity": 0.8 } } }
+      "crop": [[1124, 751], [13286, 634], [13334, 8552], [1172, 8633]], "opacity": 0.8,
+      "credit": "© Istituto Idrografico della Marina, chart 153" } } }
 ```
 
 | Field | Notes |
@@ -301,6 +302,7 @@ known by the file's SHA-256; a browser without them asks for the file once and c
 | `crop` | `[[x, y], …]`, three corners or more in its pixels: only what lies inside is drawn. Missing: the whole picture. Anything else: the whole picture (warning). |
 | `opacity` | 0–1 |
 | `visible` | `false`: not drawn |
+| `credit` | text: who to name for the picture (its publisher, its photographer), in the map's credits and in exports while it shows; missing: none |
 
 **The fit.** A placement maps the picture's pixels to Web Mercator metres (the map's plane), least
 squares through the pins (`site/draw/images.js`):

@@ -271,7 +271,7 @@ function applyView(v) {
 let images = null; // the drawing's images: their group in Layers and their map layers (made with the panel, below)
 const drawing = new Drawing(map, {
   known: KNOWN, getView: viewOf, units: () => display.units, bearings: () => display.bearings, spread: () => display.spread,
-  onChange: (what) => { drawPanel.render(what); if (what === 'doc') images?.changed(); },
+  onChange: (what) => { drawPanel.render(what); if (what === 'doc') { images?.changed(); if (ready) renderCredits(); } }, // a picture's credit or visibility
 });
 
 // ---- applying the state to the map ------------------------------------------
@@ -1233,7 +1233,8 @@ function creditParts() {
   srcs.sort((a, b) => baseSources.has(b) - baseSources.has(a));
   // the depths: GEBCO's credit (read everywhere: inland water is classified from it), and EMODnet's while its grid is read here
   const credit = (s) => { const a = map.getSource(s)?.attribution; return a && SEA_SOURCES.includes(s) && emodnetRead() ? `${a} · ${ATTR_EMODNET}` : a; };
-  const parts = [...new Set(srcs.map(credit).filter(Boolean))];
+  // the user's pictures shown in the view: their own credits, after the map's
+  const parts = [...new Set([...srcs.map(credit).filter(Boolean), ...images.credits((b) => meets(viewBox(), b))])];
   return parts.filter((p) => !parts.some((q) => q !== p && q.includes(p))); // a credit another holds: once
 }
 // a credit's markup, parsed in an inert document (no image loads, no handlers run)
@@ -1241,9 +1242,12 @@ const parsed = (html) => new DOMParser().parseFromString(html, 'text/html').body
 // as text, for the exports
 const attributionText = () => creditParts().map((p) => parsed(p).textContent).join(' · ');
 // on screen: their text, and their links (https only) as new links; no other markup is kept, so
-// a credit never adds anything to the page but text and links, whoever wrote it
+// a credit never adds anything to the page but text and links, whoever wrote it. A credit with no
+// link (a picture's, the user's own words) is a name all the same: drawn as the links are
 function creditNodes(html) {
-  return [...parsed(html).childNodes].map((n) => (n.nodeName === 'A' && /^https:\/\//.test(n.getAttribute('href'))
+  const nodes = [...parsed(html).childNodes];
+  if (!nodes.some((n) => n.nodeName === 'A')) return [h('span', { class: 'cname' }, nodes.map((n) => n.textContent).join(''))];
+  return nodes.map((n) => (n.nodeName === 'A' && /^https:\/\//.test(n.getAttribute('href'))
     ? h('a', { href: n.getAttribute('href'), target: '_blank', rel: 'noopener noreferrer' }, n.textContent) : n.textContent));
 }
 // once a frame at most, as the layers and sources change

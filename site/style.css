@@ -148,6 +148,7 @@ body.loading .spin { visibility: visible; animation: spin .8s linear infinite; }
 .opacity { display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 12px; }
 .opacity span { flex: none; min-width: 52px; }
 .opacity input[type=range] { flex: 1; height: var(--row); margin: 0; }
+.credit input { flex: 1; min-width: 0; } /* an image's credit (draw/imagepanel.js), laid out as its opacity */
 .info { margin: 0 8px 8px 0; padding: 6px 8px; background: var(--bg2); border-left: 2px solid var(--accent); font-size: 12px; color: var(--soft); }
 .info p { margin: 2px 0; }
 .info .opacity { margin: 0 0 4px; }
@@ -415,7 +416,7 @@ body.finding .search { display: flex; }
   white-space: nowrap; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
 .credits.cut { -webkit-mask-image: linear-gradient(to left, transparent, #000 18px); mask-image: linear-gradient(to left, transparent, #000 18px); }
 .credits::-webkit-scrollbar { display: none; }
-.credits a { color: var(--ink); text-decoration: none; }
+.credits :is(a, .cname) { color: var(--ink); text-decoration: none; } /* a name; the separators between them softer */
 .credits a:hover { text-decoration: underline; }
 .maplibregl-ctrl-scale { border-color: var(--ink); color: var(--ink); font: 11px var(--font); }
 #scale.varies { color: var(--warn); border-color: var(--warn); } /* the scale varies across the view: "≈" beside it */

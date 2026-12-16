@@ -155,6 +155,18 @@ await section('the crop while placing; Done one change of the drawing; its file'
   check(f?.geometry?.type === 'Polygon' && f.geometry.coordinates[0].length === 5 && f.properties.earthplotter.fit === 'perspective' && f.properties.earthplotter.pins.length === 5,
     'the drawing\'s file: the image a Polygon (its crop), its pins and fit under earthplotter');
   check(!/"data:|base64/.test(JSON.stringify(f)), 'no pixels in the file: its file\'s fingerprint only');
+  // its credit: in the map's credits while it shows, and in the file; hidden, not credited
+  const credits = () => pg.textContent('.credits-text');
+  await opened(id1);
+  await pg.fill(`li[data-id="${id1}"] .credit input`, '© Test Hydrographic Office <b>');
+  await pg.press(`li[data-id="${id1}"] .credit input`, 'Enter');
+  check(await until(() => /© Test Hydrographic Office <b>/.test(document.querySelector('.credits-text')?.textContent || '')), `its credit in the map's credits, as text (${await credits()})`);
+  check(JSON.parse(await pg.evaluate(() => drawing.text())).features.find((x) => x.properties.earthplotter?.kind === 'image').properties.earthplotter.credit === '© Test Hydrographic Office <b>', 'and in the file');
+  await pg.click(`li[data-id="${id1}"] input.switch`);
+  check(await until(() => !/Test Hydrographic/.test(document.querySelector('.credits-text')?.textContent || '')), 'hidden: not credited');
+  await pg.click(`li[data-id="${id1}"] input.switch`);
+  await pg.evaluate(() => { drawing.undo(); drawing.undo(); drawing.undo(); }); // the switch twice and the credit taken back
+  check(await pg.evaluate(() => drawing.doc.images[0].credit === '' && drawing.doc.images[0].pins.length === 5), 'Undo: no credit, the placing kept');
   await pg.keyboard.press('Control+z');
   check((await images())[0].pins === 0, 'the drawing\'s Undo: the placing taken back whole');
   await pg.keyboard.press('Control+Shift+z');

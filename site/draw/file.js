@@ -260,7 +260,7 @@ function readImage(props, mine, id, c) {
     if (!fin(r.turn)) c.skip('turn: not a number');
     return { center, scale: r.scale, turn: norm360(r.turn) };
   }, (why) => c.warn(`rough placement dropped: ${why}`));
-  return { id, name: text(props.name, c, 'name'), file: { name: text(file.name, c, 'file name'), size: Number.isInteger(file.size) && file.size >= 0 ? file.size : 0, sha256: file.sha256.toLowerCase() },
+  return { id, name: text(props.name, c, 'name'), credit: text(mine.credit, c, 'credit'), file: { name: text(file.name, c, 'file name'), size: Number.isInteger(file.size) && file.size >= 0 ? file.size : 0, sha256: file.sha256.toLowerCase() },
     width: px[0], height: px[1], pins, rough, crop, fit, opacity, visible: mine.visible === undefined || flag(mine.visible, c, 'visible') };
 }
 
@@ -424,7 +424,7 @@ function imageFeature(im) {
     properties: { ...lean({ name: im.name }, { name: '' }), earthplotter: { kind: 'image', file: lean(im.file, { name: '' }), pixels: [im.width, im.height],
       pins: im.pins.map((p) => ({ pixel: px(p.px), at: pos(p.at) })),
       ...(im.rough && im.pins.length < 2 ? { rough: { center: pos(im.rough.center), scale: +im.rough.scale.toPrecision(6), turn: bearingOf(im.rough.turn) } } : {}),
-      ...lean({ fit: im.fit, crop: im.crop && im.crop.map(px), opacity: r3(im.opacity), visible: im.visible }, { ...IMAGE_D, crop: null }) } } };
+      ...lean({ credit: im.credit, fit: im.fit, crop: im.crop && im.crop.map(px), opacity: r3(im.opacity), visible: im.visible }, { ...IMAGE_D, credit: '', crop: null }) } } };
 }
 
 // The document as the file's object (with the view it is in: the map's, page state the file carries):

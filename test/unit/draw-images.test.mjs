@@ -179,6 +179,9 @@ test('an image placed by eye: its rough placement written, read back, placed as 
   assert.deepEqual(outlinePx(im), [[0, 0], [400, 0], [400, 300], [0, 300]], 'no crop: the whole picture');
   im.pins = [{ px: [0, 0], at: [10, 50] }, { px: [400, 0], at: [10.1, 50] }];
   assert.equal(toFile(doc).features[0].properties.earthplotter.rough, undefined, 'two pins: the rough placement not written');
+  assert.equal(toFile(doc).features[0].properties.earthplotter.credit, undefined, 'no credit: none written');
+  im.credit = '© Someone, chart 1';
+  assert.equal(parse(serialise(doc)).doc.images[0].credit, '© Someone, chart 1', 'its credit read back');
 });
 
 test('an image feature read: no fingerprint or size skipped; bad pins, fit, crop, rough repaired with a warning', () => {

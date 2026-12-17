@@ -213,13 +213,40 @@ await section('Pictures in this browser; a picture deleted, then its file chosen
   await pg.click('dialog[open] button:has-text("Close")');
   check(await until((i) => document.querySelector(`li[data-id="${i}"] .hint`)?.textContent === 'file needed', id1), 'the image: file needed');
   check(await until((i) => !map.getLayer(`image-${i}`), id1), 'and not on the map');
-  // its file chosen again: the same picture, placed as it was
-  await opened(id1);
-  const bytes = await picture(pg, '#fbf8ef');
-  const [c] = await Promise.all([pg.waitForEvent('filechooser'), pg.click(`li[data-id="${id1}"] .info button:has-text("Choose its file")`)]);
+  // Add image… with the picture the image waits for: found, placed as it was, no new image
+  const bytes = await picture(pg, '#fbf8ef'), count = (await images()).length;
+  check(await pg.isVisible(`li[data-id="${id1}"] > .line button:has-text("Choose its file")`), 'file needed: Choose its file… on its row');
+  const [a] = await Promise.all([pg.waitForEvent('filechooser'), pg.click('.imagefoot button:has-text("Add image")')]);
+  await a.setFiles({ name: 'renamed.jpg', mimeType: 'image/jpeg', buffer: bytes });
+  check(await until((i) => !document.querySelector(`li[data-id="${i}"] .hint`)?.textContent && !!map.getLayer(`image-${i}`), id1, 60000), 'Add image… with its picture: found, on the map as it was');
+  check((await images()).length === count && !(await pg.$('.placecard')), 'no new image, nothing to place');
+  // deleted again; its file chosen on its row: the same picture, placed as it was
+  await pg.click('.imagefoot button:has-text("In this browser")');
+  await pg.waitForSelector('.keptpics li');
+  await pg.click('.keptpics li button'); await pg.click('.keptpics li button');
+  await until(() => !document.querySelector('.keptpics li'));
+  await pg.click('dialog[open] button:has-text("Close")');
+  await until((i) => document.querySelector(`li[data-id="${i}"] .hint`)?.textContent === 'file needed', id1);
+  const [c] = await Promise.all([pg.waitForEvent('filechooser'), pg.click(`li[data-id="${id1}"] > .line button:has-text("Choose its file")`)]);
   await c.setFiles({ name: 'test-one.jpg', mimeType: 'image/jpeg', buffer: bytes });
   check(await until((i) => !document.querySelector(`li[data-id="${i}"] .hint`)?.textContent && !!map.getLayer(`image-${i}`), id1, 60000), 'Choose its file…: the same file, prepared again, on the map as it was');
+  check(!(await pg.$(`li[data-id="${id1}"] > .line button:has-text("Choose its file")`)), 'its picture here: the row asks no more');
   check(!pg.errors.length, `no errors ${pg.errors.join(' | ')}`);
+});
+
+await section('a drawing with images opened in another browser: counted on import, each asking for its file', async () => {
+  const F = (id, c, name) => ({ type: 'Feature', id, geometry: null, properties: { name, earthplotter: { kind: 'image', file: { name: `${name}.jpg`, size: 10, sha256: c.repeat(64) }, pixels: [3000, 2000],
+    pins: [{ pixel: [0, 0], at: [17.2, 40.46] }, { pixel: [3000, 2000], at: [17.26, 40.43] }] } } });
+  const text = JSON.stringify({ type: 'FeatureCollection', earthplotter: { version: 1 }, features: [F('im1', 'a', '153'), F('im2', 'b', '148')] });
+  const ctx = await offline({ viewport: { width: 1400, height: 900 } });
+  const p2 = await open(ctx);
+  await p2.setInputFiles('input[type=file][accept*=geojson]', { name: 'two.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(text) });
+  await p2.waitForSelector('dialog[open]');
+  check(/It holds 2 images\./.test(await p2.textContent('dialog[open]')), `the import dialog: "It holds 2 images" (${(await p2.textContent('dialog[open] p')).slice(0, 80)})`);
+  await p2.click('dialog[open] button:has-text("Import")');
+  check(await untilOn(p2, () => [...document.querySelectorAll('details[data-group=images] li[data-id]')].map((l) => l.querySelector('.hint')?.textContent).join() === 'file needed,file needed'), 'its two images listed, each: file needed');
+  check(!p2.errors.length, `no errors ${p2.errors.join(' | ')}`);
+  await ctx.close();
 });
 
 await section('a phone: the sheet folded while placing, the card above the dock, finger-sized handles', async () => {

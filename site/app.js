@@ -1052,10 +1052,10 @@ $('#q').addEventListener('blur', () => setTimeout(() => { if (!$('#search').cont
 const mapBox = map.getContainer();
 mapBox.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
 mapBox.addEventListener('drop', (e) => {
-  const f = e.dataTransfer?.files?.[0];
-  if (!f) return;
+  const fs = [...(e.dataTransfer?.files ?? [])], pics = fs.filter((f) => /^image\//.test(f.type));
+  if (!fs.length) return;
   e.preventDefault();
-  if (/^image\//.test(f.type)) images.add(f); else drawPanel.importFile(f);
+  if (pics.length) images.add(pics); else drawPanel.importFile(fs[0]); // pictures: each of them; else the first file
 });
 async function copyLink() {
   writeHashNow(); // the link must be the view as it is now

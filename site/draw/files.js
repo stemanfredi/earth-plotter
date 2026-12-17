@@ -98,8 +98,10 @@ export function fileGroup(drawing, ctx, libraryChanged) {
       .map(([k, xs]) => [k, xs.filter((x) => !isMeasurement(x)).length]).filter(([, n]) => n).map(([k, n]) => plural(n, k)) : [];
     const measured = doc ? elements(doc).filter((x) => isMeasurement(x.el)).length : 0;
     if (measured) counts.push(plural(measured, 'measurement'));
+    if (doc?.images.length) counts.push(plural(doc.images.length, 'image')); // where they lie: their pictures stay in the browser that added them
     const body = () => h('div', {},
-      doc ? h('p', {}, counts.length ? `It holds ${counts.join(', ')}.` : 'It holds no elements.', view ? ' Its view and layers will replace the current ones.' : '') : h('p', {}, report.refused),
+      doc ? h('p', {}, counts.length ? `It holds ${counts.join(', ')}.` : 'It holds no elements.', view ? ' Its view and layers will replace the current ones.' : '',
+        doc.images.length ? ' A drawing\'s file keeps where its pictures lie, not the pictures: an image whose picture this browser does not have asks for its file (Add image… finds it too).' : '') : h('p', {}, report.refused),
       report.skipped.length ? [h('h3', {}, `Skipped (${report.skipped.length})`), list(report.skipped, (s) => `${s.kind}${s.id ? ` ${s.id}` : ''}: ${s.reason}`)] : null,
       report.warnings.length ? [h('h3', {}, `Warnings (${report.warnings.length})`), list(report.warnings)] : null);
     const go = await dialog(doc ? `Import ${f.name}` : 'Not imported', body, doc ? [[true, 'Import']] : [], doc ? 'Cancel' : 'Close',

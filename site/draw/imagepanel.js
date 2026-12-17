@@ -85,8 +85,9 @@ export function createImages(map, drawing, Marker, frame) {
   // ---- adding, placing ----------------------------------------------------------------------------
   const picker = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp,image/*', hidden: true });
   let picked = null;
-  picker.addEventListener('change', () => { const f = picker.files?.[0]; picker.value = ''; if (f) picked?.(f); });
-  const choose = (then) => { picked = then; picker.click(); };
+  picker.addEventListener('change', () => { const fs = [...(picker.files ?? [])]; picker.value = ''; if (fs.length) picked?.(picker.multiple ? fs : fs[0]); });
+  // a file chosen: then(file); several (many): then([files])
+  const choose = (then, many = false) => { picked = then; picker.multiple = many; picker.click(); };
 
   // the file cut and kept in this browser: { sha256, width, height }, or null (said why)
   async function prepare(file) {
@@ -100,14 +101,25 @@ export function createImages(map, drawing, Marker, frame) {
       return r;
     } catch (e) { note(`${file.name}: ${e.message}`); return null; } finally { say(''); }
   }
-  // a new image: at the top of the list, then placed
-  async function add(file) {
-    const r = await prepare(file);
-    if (!r) return;
-    let id = null;
-    drawing.change((doc) => { id = newId(doc); addImage(doc, id, { name: file.name, size: file.size, sha256: r.sha256 }, r.width, r.height); });
-    opened.add(id);
-    place(id, true);
+  // pictures added (Add image…, dropped on the map), one after another: each the picture of images of the
+  // drawing waiting for their file (the drawing opened in another browser), found again as they were
+  // placed; else a new image, at the top of the list, then placed
+  async function add(files) {
+    for (const file of files) {
+      const waiting = new Set(drawing.doc.images.filter((im) => recs.get(im.file.sha256) === null).map((im) => im.file.sha256));
+      const r = await prepare(file);
+      if (!r) continue;
+      if (waiting.has(r.sha256)) {
+        const names = drawing.doc.images.filter((im) => im.file.sha256 === r.sha256).map((im) => im.name || 'Image');
+        sync(); render();
+        note(`${names.join(', ')}: ${names.length > 1 ? 'their' : 'its'} picture found, placed as before`);
+        continue;
+      }
+      let id = null;
+      drawing.change((doc) => { id = newId(doc); addImage(doc, id, { name: file.name, size: file.size, sha256: r.sha256 }, r.width, r.height); });
+      opened.add(id);
+      await place(id, true);
+    }
   }
   // the file of an image this browser does not hold (the drawing opened elsewhere): asked for, and
   // checked to be the same picture
@@ -142,7 +154,7 @@ export function createImages(map, drawing, Marker, frame) {
   // ---- the panel's group --------------------------------------------------------------------------
   const list = h('ul', {}), status = h('p', { class: 'note', role: 'status' }), count = h('span', { class: 'count', title: 'Images shown' });
   const block = h('details', { 'data-group': 'images', open: store.get(OPEN) === '1', ontoggle: (e) => store.set(OPEN, e.target.open ? '1' : '0') }, h('summary', {}, h('span', { class: 'gname' }, 'Images'), count),
-    list, h('div', { class: 'imagefoot' }, h('div', { class: 'fbuttons' }, h('button', { type: 'button', class: 'small', onclick: () => choose(add) }, 'Add image…'),
+    list, h('div', { class: 'imagefoot' }, h('div', { class: 'fbuttons' }, h('button', { type: 'button', class: 'small', title: 'One picture or several: a picture this drawing is waiting for is found again as it was placed', onclick: () => choose(add, true) }, 'Add image…'),
       h('button', { type: 'button', class: 'small', title: 'The pictures kept in this browser: their space, the drawings that use them; delete them', onclick: () => kept() }, 'In this browser…')), status), picker);
   // a row dragged onto another: put before it (the upper half of the row) or after it (the lower);
   // the first row drawn on top. One undo step. With a mouse (a finger: Move up, Move down in its ⋯)
@@ -166,6 +178,8 @@ export function createImages(map, drawing, Marker, frame) {
     const rec = recs.get(im.file.sha256), fit = placementOf(im), n = im.pins.length, m = n >= 2 ? missesOf(im.pins, fitKind(im)) : null;
     const sw = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id: `im-${im.id}`, checked: im.visible, onchange: (e) => edit(im.id, (x) => { x.visible = e.target.checked; }) });
     const hint = placing === im.id ? 'placing…' : rec === null ? 'file needed' : !fit ? 'not placed' : '';
+    // its picture not in this browser: asked for on its row (the same file is found too by Add image…)
+    const needed = rec === null ? h('button', { type: 'button', class: 'small', title: 'The picture this image was placed with: it is checked to be the same', onclick: () => relocate(im.id) }, 'Choose its file…') : null;
     const slider = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: im.opacity,
       oninput: (e) => { drawing.preview((doc) => { imageOf(doc, im.id).opacity = +e.target.value; }); if (map.getLayer(layerId(im.id))) map.setPaintProperty(layerId(im.id), 'raster-opacity', +e.target.value); },
       onchange: () => drawing.change(() => {}) }); // the preview made one undo step
@@ -177,7 +191,7 @@ export function createImages(map, drawing, Marker, frame) {
       h('label', { class: 'opacity' }, h('span', {}, 'Opacity'), slider),
       h('label', { class: 'opacity credit', title: 'Named in the map\'s credits and in exports while the picture shows' }, h('span', {}, 'Credit'), credit),
       h('div', { class: 'fbuttons' },
-        rec ? h('button', { type: 'button', onclick: () => place(im.id) }, fit ? 'Place again…' : 'Place…') : h('button', { type: 'button', onclick: () => relocate(im.id) }, 'Choose its file…'),
+        rec ? h('button', { type: 'button', onclick: () => place(im.id) }, fit ? 'Place again…' : 'Place…') : null,
         h('button', { type: 'button', onclick: async () => { const t = await askText('Rename image', 'Name', im.name); if (t != null) edit(im.id, (x) => { x.name = t.trim(); }); } }, 'Rename…'),
         h('button', { type: 'button', onclick: () => { opened.delete(im.id); drawing.change((doc) => { doc.images = doc.images.filter((x) => x.id !== im.id); }); note(`${im.name || 'Image'} removed (Undo brings it back)`); } }, 'Remove')),
       count > 1 ? h('div', { class: 'fbuttons' }, // the order: the first drawn on top (a finger's way too: rows are dragged with a mouse)
@@ -188,7 +202,7 @@ export function createImages(map, drawing, Marker, frame) {
     const more = h('button', { class: 'more', type: 'button', title: 'Opacity, placing and file', 'aria-label': `More on ${im.name || 'the image'}`, 'aria-expanded': String(opened.has(im.id)),
       onclick: (e) => { info.hidden = !info.hidden; info.hidden ? opened.delete(im.id) : opened.add(im.id); e.currentTarget.setAttribute('aria-expanded', String(!info.hidden)); } }, icon(...UI_ICON.more));
     return h('li', { class: `item${hint ? ' dim' : ''}`, 'data-id': im.id, draggable: count > 1 ? 'true' : 'false' },
-      h('div', { class: 'line' }, h('label', { class: 'name', for: sw.id }, im.name || 'Image', h('span', { class: 'hint' }, hint)), more, sw), info);
+      h('div', { class: 'line' }, h('label', { class: 'name', for: sw.id }, im.name || 'Image', h('span', { class: 'hint' }, hint)), needed, more, sw), info);
   }
   async function render() {
     await Promise.all(drawing.doc.images.map((im) => recOf(im.file.sha256)));
@@ -241,7 +255,7 @@ export function createImages(map, drawing, Marker, frame) {
     block,
     // the document changed: the map's layers and the rows follow
     changed() { sync(); render(); },
-    // a picture dropped on the map
+    // pictures dropped on the map ([files])
     add,
     // the credits of the pictures shown that meet the view (meets([w, s, e, n])), as credits' markup
     credits: (meets) => drawing.doc.images.filter((im) => im.credit && im.visible && onMap.has(im.id) && meets(bboxOf(footprint(im)).flat())).map((im) => escapeHtml(im.credit)),

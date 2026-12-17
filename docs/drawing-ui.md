@@ -463,7 +463,8 @@ A picture of the user's (a scanned chart, a photo) shown on the map, placed by i
   switch, and behind its ⋯ its **Opacity** (a new image's 0.6), its **Credit** (who to name for it:
   added to the map's credits and to exports while it shows in the view), **Place…** (where its crop is set
   too), **Rename…**, **Remove**, its file and how it is placed: by eye, by eye and one pin, or by its pins and how far
-  they agree; a pixel's size on the ground. **Add image…** under the list, or a picture dropped on the map.
+  they agree; a pixel's size on the ground. **Add image…** under the list (one picture or several), or
+  pictures dropped on the map.
 - Added, the picture is prepared once (cut into pieces kept in this browser; a 250-megapixel scan
   takes seconds), then **placed on the map**, as on tracing paper: the picture over the map (over
   its labels and the drawing too while placing), see-through (its Opacity, the same as in its ⋯,
@@ -506,8 +507,10 @@ A picture of the user's (a scanned chart, a photo) shown on the map, placed by i
 - Drawn over the base map and its depth shading, under every other layer (the first in the list on
   top), in tiles made in the page by two background workers (a perspective in small cells, each
   within a quarter of a pixel): nothing is fetched or sent. The drawing keeps the placement; the
-  picture stays in the browser it was added in. Opened elsewhere, the row says *file needed*, and
-  **Choose its file…** takes it again (another file: asked, keeping its placement).
+  picture stays in the browser it was added in. Opened elsewhere (the import dialog counts its
+  images and says so), the row says *file needed* with **Choose its file…** beside it, which takes
+  it again (another file: asked, keeping its placement); Add image… or a drop of that same picture
+  finds it too, placed as before, rather than adding a new image.
 - Undo covers adding, placing, removing and each setting. Remove takes an image out of the drawing,
   not its picture out of this browser (Undo would need it back).
 - **In this browser…**, under the list: **Pictures in this browser**, a row each (a preview, its

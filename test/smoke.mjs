@@ -588,6 +588,17 @@ await section('seagrass', async () => {
   await sg.close();
 });
 
+await section('world cables', async () => {
+  // TeleGeography's cables of 2022 (our own tiles) over the Atlantic, with their legend and their credit
+  const wc = await open('#v=4/38/-40/0&on=chart,coastline,worldcables,legend', ctx, 'elements');
+  await until(wc, () => map.queryRenderedFeatures({ layers: ['worldcables'] }).length > 0, null, 30000);
+  const [wcDrawn, wcNamed, wcLegend, wcCredit] = await wc.evaluate(() => [map.queryRenderedFeatures({ layers: ['worldcables', 'worldcables-planned'] }).length,
+    map.queryRenderedFeatures({ layers: ['worldcables-names'] }).length,
+    document.querySelector('#legends canvas[data-legend=worldcables]')?.getAttribute('aria-label') || '', document.querySelector('.credits-text')?.textContent || '']);
+  check(wcDrawn > 5 && wcNamed > 0 && /Planned in 2022/.test(wcLegend) && /TeleGeography/.test(wcCredit) && !wc.errors.length, `world cables: ${wcDrawn} drawn, ${wcNamed} named, with their legend and credit ${wc.errors.join(' | ')}`);
+  await wc.close();
+});
+
 await section('maritime zones', async () => {
   // Marine Regions' maritime limits load, with their legend (line types, from its WMS)
   const mz = await open('#v=6/40/16/0&on=chart,coastline,maritime,legend', ctx, 'elements');

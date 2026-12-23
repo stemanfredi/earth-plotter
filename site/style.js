@@ -1,7 +1,7 @@
 // The map's style, from the catalogue: every source, and every layer in draw order. A layer belongs
 // to a menu item through metadata.item; layers of a hidden item are set to visibility:none, and
 // MapLibre requests no tiles for a source whose layers are all hidden.
-import { DEM_CREDITS, ORTHO, ORTHO_MIN, EOX_YEARS, eoxKey, eoxOpen, eoxData, eoxTiles, SEAMARKS_MIN, CONTOURS_MIN, BREAKWATERS_Z, DEM_SEA_MAX, DEM_LAND_MAX, DEPTH_ZMAX, ISOBATH_MAX, OMT_TILEJSON, DENSITY, densityTiles, HA_CREDIT, GIBS, gibsTiles, CMEMS, ITEMS, DEPTH_SCHEMES, ISOBATH_ZOOMS, DEPTH_LEVELS, isMajorIsobath, NO_DEPTH, NO_DEPTH_M, SEAGRASS_ZOOMS, SEAGRASS_CLASSES } from './catalog.js';
+import { DEM_CREDITS, ORTHO, ORTHO_MIN, EOX_YEARS, eoxKey, eoxOpen, eoxData, eoxTiles, SEAMARKS_MIN, CONTOURS_MIN, BREAKWATERS_Z, DEM_SEA_MAX, DEM_LAND_MAX, DEPTH_ZMAX, ISOBATH_MAX, OMT_TILEJSON, DENSITY, densityTiles, HA_CREDIT, GIBS, gibsTiles, CMEMS, ITEMS, DEPTH_SCHEMES, ISOBATH_ZOOMS, DEPTH_LEVELS, isMajorIsobath, NO_DEPTH, NO_DEPTH_M, SEAGRASS_ZOOMS, SEAGRASS_CLASSES, CABLES_Z, CABLE_COLOUR, CABLE_DASH } from './catalog.js';
 import { HOSTS } from './hosts.js';
 import { ESRI_TILES, ESRI_CREDIT } from './esri.js';
 
@@ -39,6 +39,8 @@ function sources({ seaDemUrl, landDemUrl, isobathUrl, tidUrl, contourUrl, date, 
     breakwaters: { type: 'vector', tiles: ['breakwaters://{z}/{x}/{y}'], minzoom: BREAKWATERS_Z, maxzoom: BREAKWATERS_Z, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
     seagrass: { type: 'vector', tiles: ['seagrass://{z}/{x}/{y}'], minzoom: SEAGRASS_ZOOMS[0], maxzoom: SEAGRASS_ZOOMS[1], bounds: [-50, 25, 45, 72],
       attribution: '<a href="https://emodnet.ec.europa.eu/en/seabed-habitats">EMODnet Seabed Habitats</a>' },
+    worldcables: { type: 'vector', tiles: ['worldcables://{z}/{x}/{y}'], maxzoom: CABLES_Z,
+      attribution: 'Cables © <a href="https://www.submarinecablemap.com">TeleGeography</a> 2022, adapted (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>)' },
     isobaths: { type: 'vector', tiles: [isobathUrl], maxzoom: ISOBATH_MAX, attribution: ATTR_GEBCO }, // the sea clipper's own tiles, each cut with the coastline of its zoom (catalog.js)
     contours: { type: 'vector', tiles: [contourUrl], maxzoom: DEM_LAND_MAX, attribution: ATTR_DEM },
     // the satellite mosaics, one source a year (catalog.js EOX_YEARS), credited as EOX asks
@@ -222,7 +224,16 @@ function layers() {
       paint: { 'line-color': C.boundary, 'line-dasharray': [3, 2],
         'line-width': ['match', ['get', 'admin_level'], 2, 1.1, 0.5], 'line-opacity': ['match', ['get', 'admin_level'], 2, 0.8, 0.45] } },
 
-    ...overlayLayers(['maritime', 'protected', 'military', 'windfarms', 'platforms', 'pipelines', 'cables', 'wrecks']),
+    ...overlayLayers(['maritime', 'protected', 'military', 'windfarms', 'platforms', 'pipelines']),
+    // the world's cables, schematic: under EMODnet's, the ones reported; planned ones dashed (a filter
+    // each: a dash cannot follow a property), their names along them
+    ...[0, 1].map((p) => ({ id: p ? 'worldcables-planned' : 'worldcables', type: 'line', source: 'worldcables', 'source-layer': 'cables', ...m('worldcables'),
+      filter: ['==', ['get', 'p'], p], layout: { 'line-join': 'round' },
+      paint: { 'line-color': CABLE_COLOUR, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.7, 8, 1.6], ...(p && { 'line-dasharray': CABLE_DASH }) } })),
+    { id: 'worldcables-names', type: 'symbol', source: 'worldcables', 'source-layer': 'cables', minzoom: 4, ...m('worldcables'),
+      layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 10, 'symbol-spacing': 400 },
+      paint: { 'text-color': CABLE_COLOUR, ...HALO } },
+    ...overlayLayers(['cables', 'wrecks']),
     { ...raster('seamarks', 'seamarks'), minzoom: SEAMARKS_MIN },
 
     { id: 'graticule', type: 'line', source: 'graticule', ...m('graticule'), filter: ['==', ['geometry-type'], 'LineString'],

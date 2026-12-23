@@ -93,7 +93,7 @@ Two things are the project's own and need replacing in a copy:
   - not keep `coverage-2026/` cached for long, here or in browsers: it is
     replaced when rebuilt, and an old copy draws the old coverage. After a
     rebuild, clear any cached copies. `gebco-2026/`, `emodnet-2024/`,
-    `seagrass-2025/` and `breakwaters-2026-12/` never change: a new release is a new folder, which the page is changed to read.
+    `seagrass-2025/`, `breakwaters-2026-12/` and `cables-2022-09/` never change: a new release is a new folder, which the page is changed to read.
 - **The data builds.** Each tool says how to run it at its top, and writes one
   folder (above) to copy to the host:
   - `tools/gebco.mjs`: GEBCO's grids, downloaded (about 11 GB) and built into
@@ -106,6 +106,10 @@ Two things are the project's own and need replacing in a copy:
     the base map's tiles leave out, fetched in one query from QLever's index
     of the OSM planet (seconds; it says which planet it holds) and cut into
     tiles of one zoom (about 17,000 tiles, 5 MB);
+  - `tools/cables.mjs`: TeleGeography's submarine cables of September 2022,
+    from the Internet Archive's copy of its former public repository, cut
+    into tiles (under 1 MB). Not to be refreshed from its site: what it
+    serves now is not under the repository's licence;
   - `tools/coverage.mjs`: OpenStreetMap's national boundaries, cut into the
     masks the national imagery is clipped with, and the tiles with sea in
     them, where a service's white is cleared (needs about 4 GB of memory).
@@ -150,6 +154,7 @@ is a summary only.
 | Seagrass (Europe) | EMODnet Seabed Habitats, seagrass cover 2025, cut into tiles on the project's data host; its Caribbean part (CC BY-NC) left out | CC BY 4.0 |
 | Maritime zones | Marine Regions (Flanders Marine Institute, VLIZ) | CC BY 4.0; for scientific, educational and research purposes only; not for legal, economic (the exploration of natural resources) or navigational use |
 | Wrecks, cables, pipelines, offshore installations, wind farms, military and protected areas | EMODnet Human Activities (wrecks: UKHO) | CC BY 4.0 |
+| Cables (world, 2022) | TeleGeography, Submarine Cable Map, 2 September 2022, cut into tiles on the project's data host | CC BY-NC-SA 3.0 (non-commercial), the tiles too |
 | Vessel density (Europe) | EMODnet Human Activities | EMODnet open data, attribution requested |
 | Vessel density (world) | World Bank Group and IMF, Global Shipping Traffic Density | CC BY 4.0 |
 | Route density (Europe) | EMSA, via EMODnet Human Activities | CC BY 4.0 |

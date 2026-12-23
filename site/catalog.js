@@ -109,6 +109,13 @@ export const SEAGRASS_ZOOMS = [7, 13]; // the zooms its tiles exist at; above, t
 // zoom of them, magnified above. One layer, "breakwaters": areas and lines, property k (breakwater, groyne)
 export const BREAKWATERS = `${HOSTS.geodata}/breakwaters-2026-12`;
 export const BREAKWATERS_Z = 12;
+// The world's submarine telecom cables, TeleGeography's map of September 2022 (the last under an open
+// licence), as vector tiles built by tools/cables.mjs and published on the project's data host: zooms 0
+// to CABLES_Z, magnified above (its lines are schematic). One layer, "cables": lines, properties name
+// and p (1: only planned then)
+export const CABLES = `${HOSTS.geodata}/cables-2022-09`;
+export const CABLES_Z = 5;
+export const CABLE_COLOUR = '#a3238e', CABLE_DASH = [4, 3]; // planned: dashed
 // Every dataset the page reads from our data host, once: the weekly data check (tools/data-check.mjs)
 // asks each for what the page reads first, so a folder renamed, not uploaded or deleted is seen within
 // a week, and a unit test (catalog.test.mjs) fails if an address on the host is missing here. kind:
@@ -118,6 +125,7 @@ export const DATA_HOST = [
   { name: 'GEBCO depths', url: GEBCO, kind: 'zarr' }, { name: 'GEBCO depth sources', url: GEBCO_TID, kind: 'zarr' },
   { name: 'EMODnet depths', url: EMODNET, kind: 'zarr' }, { name: 'EMODnet depth sources', url: EMODNET_SOURCE, kind: 'zarr' },
   { name: 'Seagrass', url: SEAGRASS, kind: 'tiles' }, { name: 'Breakwaters', url: BREAKWATERS, kind: 'tiles' },
+  { name: 'Cables', url: CABLES, kind: 'tiles' },
 ];
 export const SEAGRASS_CLASSES = [
   { c: 'posidonia', label: 'Posidonia oceanica', colour: '#1e6b3a' },
@@ -416,6 +424,9 @@ export const ITEMS = [
       : [['Germany (BSH)', '#00dc00'], ['Spain (CICA)', '#e6e600'], ['Malta', '#ff78ff'], ['Netherlands', '#fafafa'], ['France (SHOM)', '#00e6e6'],
         ['France (SIGCables)', '#ff8c00'], ['UK (OGA)', '#3737ff']].map(([label, colour]) => ({ label, colour, line: true, casing: '#ff0000' }))),
     info: { ...HUMAN_ACTIVITIES, src: 'EMODnet Human Activities, from national authorities and operators', res: 'Submarine cables, in service and out of use, as each country reports them: routes, not surveyed positions. Telecommunication: red, with a centre line in the colour of who reported it (Germany, Spain, Malta, Netherlands, France, UK). Power: only where reported, Norwegian, Dutch, French and German waters; none elsewhere (the Mediterranean\'s, the Baltic\'s) yet' } },
+  { id: 'worldcables', group: 'uses', label: 'Cables (world, 2022)', opacity: 0.8, kind: 'classes', legendSub: 'schematic, September 2022',
+    legend: () => [{ label: 'In service', colour: CABLE_COLOUR, line: true }, { label: 'Planned in 2022', colour: CABLE_COLOUR, line: true, dash: CABLE_DASH }],
+    info: { src: 'TeleGeography, Submarine Cable Map, as of 2 September 2022, cut into tiles at geodata.earthplotter.org (lines and names only)', lic: 'CC BY-NC-SA 3.0: non-commercial use only, attribution required, adaptations under the same licence', res: 'World, telecommunication cables. Schematic: what each cable joins and roughly which way it goes, not where it lies. Not updated since: later cables are missing, some shown may be retired since, some planned never laid. For European seas see Cables (Europe)', url: 'https://www.submarinecablemap.com' } },
   { id: 'pipelines', group: 'uses', label: 'Pipelines (Europe)', europe: true, opacity: 1, kind: 'classes', legendSub: 'status',
     tiles: { all: wms(HA_WMS, 'pipelines') }, legend: () => haLegend('pipelines'),
     info: { ...HUMAN_ACTIVITIES, src: 'EMODnet Human Activities', res: 'Oil, gas and other pipelines, European seas' } },

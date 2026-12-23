@@ -1,6 +1,6 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs';
 import mlcontour from './vendor/maplibre-contour.mjs';
-import { GROUPS, ITEMS, isBase, EOX_YEARS, eoxKey, GIBS, DEM_TILES, DEM_SEA_MAX, DEPTH_ZMAX, DEPTH_SOURCES, DEM_LAND_MAX, OMT_TILEJSON, DEPTH_SCHEMES, NO_DEPTH, DENSITY, gibsTiles, gibsDomainUrl, domainEnd, densityTiles, CMEMS, CMEMS_DEPTHS, CLASS_LABELS, EMODNET_AREA, EUROPE, GRIDS, SEAGRASS, BREAKWATERS } from './catalog.js';
+import { GROUPS, ITEMS, isBase, EOX_YEARS, eoxKey, GIBS, DEM_TILES, DEM_SEA_MAX, DEPTH_ZMAX, DEPTH_SOURCES, DEM_LAND_MAX, OMT_TILEJSON, DEPTH_SCHEMES, NO_DEPTH, DENSITY, gibsTiles, gibsDomainUrl, domainEnd, densityTiles, CMEMS, CMEMS_DEPTHS, CLASS_LABELS, EMODNET_AREA, EUROPE, GRIDS, SEAGRASS, BREAKWATERS, CABLES } from './catalog.js';
 import { buildStyle, depthRamp, OPACITY_PROP, SEA_PICTURES, LOCATION_LAYERS, INK, ATTR_EMODNET, SEA_SOURCES } from './style.js';
 import { cmemsTile, partTimes, partLevels, domainOf, cmemsLegend, partIn } from './cmems.js';
 import { workerClipper } from './clip.js';
@@ -101,7 +101,7 @@ maplibregl.addProtocol('gebco-tid', tidTile);
 maplibregl.addProtocol('ortho', orthoTile);
 maplibregl.addProtocol('image', imageTile); // the user's images, from this browser (draw/imagepanel.js)
 // Tiles of our own data host that exist only where there is something (the seagrass's, tools/seagrass.mjs;
-// the breakwaters', tools/breakwaters.mjs): an index lists them, and a tile not listed is empty, asked of
+// the breakwaters', tools/breakwaters.mjs; the world's cables', tools/cables.mjs): an index lists them, and a tile not listed is empty, asked of
 // nobody (a 404 would be logged as an error). name://z/x/y, read from base/z/x/y.pbf
 function indexedTiles(name, base) {
   const index = lru(1); // promise of zoom → Set of x · 2^z + y
@@ -116,6 +116,7 @@ function indexedTiles(name, base) {
 }
 indexedTiles('seagrass', SEAGRASS);
 indexedTiles('breakwaters', BREAKWATERS);
+indexedTiles('worldcables', CABLES);
 const contourOpts = { contourLayer: 'contours', elevationKey: 'ele', levelKey: 'level', extent: 4096, buffer: 1 };
 const style = buildStyle({
   seaDemUrl: seaUrls()['dem-sea'],

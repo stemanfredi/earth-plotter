@@ -93,7 +93,7 @@ Two things are the project's own and need replacing in a copy:
   - not keep `coverage-2026/` cached for long, here or in browsers: it is
     replaced when rebuilt, and an old copy draws the old coverage. After a
     rebuild, clear any cached copies. `gebco-2026/`, `emodnet-2024/`,
-    `seagrass-2025/`, `breakwaters-2026-12/` and `cables-2022-09/` never change: a new release is a new folder, which the page is changed to read.
+    `seagrass-2025/`, `breakwaters-2026-12/` and `cables-2022/` never change: a new release is a new folder, which the page is changed to read.
 - **The data builds.** Each tool says how to run it at its top, and writes one
   folder (above) to copy to the host:
   - `tools/gebco.mjs`: GEBCO's grids, downloaded (about 11 GB) and built into

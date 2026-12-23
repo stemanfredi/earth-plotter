@@ -10,14 +10,15 @@
 //   node tools/cables.mjs download DIR    DIR/cable-geo.json, from the Internet Archive
 //   node tools/cables.mjs build DIR       DIR/tiles/<RELEASE>/: tiles, zooms 0 to CABLES_Z, and index.json
 //
-// One layer, "cables": lines, each with its name (property name) and whether it was only planned in
-// September 2022 (property p, 1; else 0).
+// One layer, "cables": lines, each with its name (property name), whether it was only planned in
+// September 2022 (property p, 1; else 0) and its colour (property c, an index in catalog.js
+// CABLE_COLOURS), chosen so that cables running close to one another differ.
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import geojsonvt from 'geojson-vt';
 import vtpbf from 'vt-pbf';
-import { CABLES, CABLES_Z } from '../site/catalog.js';
+import { CABLES, CABLES_Z, CABLE_COLOURS } from '../site/catalog.js';
 
 const RELEASE = CABLES.split('/').pop(); // the page's (catalog.js)
 const SOURCE = 'https://web.archive.org/web/20220902123745id_/https://raw.githubusercontent.com/telegeography/www.submarinecablemap.com/master/web/public/api/v3/cable/cable-geo.json';
@@ -30,8 +31,44 @@ const IN_SERVICE = new Set(['dos-continentes-l-ll', 'gulf-of-california-cable', 
   'oran-valencia-orval', 'pasuli', 'poseidon', 'st-thomas-st-croix-system', 'tanjun-pandan-sungai-kakap-cable-system']);
 const PLANNED = new Set(['blue', 'singapore-myanmar-sigmar', 'ultramar-ge']);
 export const isPlanned = ({ id, color }) => PLANNED.has(id) || (color === GREY && !IN_SERVICE.has(id));
-// a feature of the map as the tiles keep it: its line, its name, whether planned
-export const featureOf = ({ properties, geometry }) => ({ type: 'Feature', properties: { name: properties.name, p: isPlanned(properties) ? 1 : 0 }, geometry });
+// a feature of the map as the tiles keep it: its line, its name, whether planned, its colour (colours: coloursOf's)
+export const featureOf = ({ properties, geometry }, colours) => ({ type: 'Feature', properties: { name: properties.name, p: isPlanned(properties) ? 1 : 0, c: colours.get(properties.name) }, geometry });
+
+// Each cable's colour, 0 to n − 1, by name: the cables with the most company first, each takes the colour
+// least met among those already coloured beside it (how many cells of a degree they share or touch), then
+// the least used
+export function coloursOf(features, n) {
+  const cells = new Map(); // cable → the cells it crosses
+  for (const { properties: { name }, geometry } of features) {
+    const own = cells.get(name) ?? cells.set(name, new Set()).get(name);
+    for (const line of geometry.coordinates) for (let i = 1; i < line.length; i++) {
+      const [[x0, y0], [x1, y1]] = [line[i - 1], line[i]], steps = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2) || 1;
+      for (let k = 0; k <= steps; k++) own.add(`${Math.floor(x0 + ((x1 - x0) * k) / steps)}/${Math.floor(y0 + ((y1 - y0) * k) / steps)}`);
+    }
+  }
+  const at = new Map(); // cell → the cables in it
+  for (const [name, own] of cells) for (const c of own) (at.get(c) ?? at.set(c, []).get(c)).push(name);
+  const beside = new Map(); // cable → cable → how much they run together
+  for (const [name, own] of cells) {
+    const met = new Map();
+    for (const c of own) {
+      const [x, y] = c.split('/').map(Number);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const other of at.get(`${x + dx}/${y + dy}`) ?? []) if (other !== name) met.set(other, (met.get(other) ?? 0) + (dx || dy ? 1 : 3));
+    }
+    beside.set(name, met);
+  }
+  const company = (name) => [...beside.get(name).values()].reduce((a, b) => a + b, 0);
+  const colours = new Map(), used = Array(n).fill(0);
+  for (const name of [...cells.keys()].sort((a, b) => company(b) - company(a) || (a < b ? -1 : 1))) {
+    const met = Array(n).fill(0);
+    for (const [other, w] of beside.get(name)) if (colours.has(other)) met[colours.get(other)] += w;
+    let best = 0;
+    for (let c = 1; c < n; c++) if (met[c] < met[best] || (met[c] === met[best] && used[c] < used[best])) best = c;
+    colours.set(name, best);
+    used[best]++;
+  }
+  return colours;
+}
 
 export async function download(dir) {
   mkdirSync(dir, { recursive: true });
@@ -43,7 +80,8 @@ export async function download(dir) {
 }
 
 export function build(dir) {
-  const out = join(dir, 'tiles', RELEASE), features = JSON.parse(readFileSync(join(dir, 'cable-geo.json'), 'utf8')).features.map(featureOf);
+  const out = join(dir, 'tiles', RELEASE), source = JSON.parse(readFileSync(join(dir, 'cable-geo.json'), 'utf8')).features;
+  const colours = coloursOf(source, CABLE_COLOURS.length), features = source.map((f) => featureOf(f, colours));
   const cut = geojsonvt({ type: 'FeatureCollection', features }, { maxZoom: CABLES_Z, indexMaxZoom: CABLES_Z, indexMaxPoints: 0, buffer: 64 });
   const tiles = {};
   let n = 0, bytes = 0, largest = 0;

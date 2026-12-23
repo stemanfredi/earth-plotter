@@ -1,7 +1,7 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs';
 import mlcontour from './vendor/maplibre-contour.mjs';
 import { GROUPS, ITEMS, isBase, EOX_YEARS, eoxKey, GIBS, DEM_TILES, DEM_SEA_MAX, DEPTH_ZMAX, DEPTH_SOURCES, DEM_LAND_MAX, OMT_TILEJSON, DEPTH_SCHEMES, NO_DEPTH, DENSITY, gibsTiles, gibsDomainUrl, domainEnd, densityTiles, CMEMS, CMEMS_DEPTHS, CLASS_LABELS, EMODNET_AREA, EUROPE, GRIDS, SEAGRASS, BREAKWATERS, CABLES } from './catalog.js';
-import { buildStyle, depthRamp, OPACITY_PROP, SEA_PICTURES, LOCATION_LAYERS, INK, ATTR_EMODNET, SEA_SOURCES } from './style.js';
+import { buildStyle, depthRamp, OPACITY_PROP, SEA_PICTURES, LOCATION_LAYERS, INK, ATTR_EMODNET, SEA_SOURCES, cableWidth, CABLE_CASING_PX } from './style.js';
 import { cmemsTile, partTimes, partLevels, domainOf, cmemsLegend, partIn } from './cmems.js';
 import { workerClipper } from './clip.js';
 import { drawRamp, drawColormap, drawClasses, wmsClasses } from './legend.js';
@@ -284,6 +284,20 @@ const baseDependent = Object.keys(layersOf).filter((k) => layersOf[k].some(baseO
 
 // the variant drawn: the one chosen, unless its kind draws another (KINDS.imagery)
 const drawnVariant = (id) => kindOf(id)?.drawn?.(id) ?? state.variant[id];
+// the world's cable a click picked, by name (null: none): wider, the others faded and without their names
+let pickedCable = null;
+function paintCables() {
+  const own = state.opacity.worldcables, faded = (others) => (pickedCable === null ? own : ['case', ['==', ['get', 'name'], pickedCable], 1, others]);
+  for (const l of layersOf.worldcables) {
+    map.setPaintProperty(l.id, OPACITY_PROP[l.type], faded(l.type === 'symbol' ? 0 : own * 0.25)); // the others' names left out
+    if (l.type === 'line') map.setPaintProperty(l.id, 'line-width', cableWidth(l.id.endsWith('-casing') ? CABLE_CASING_PX : 0, pickedCable));
+  }
+}
+function pickCable(name) {
+  if (name === pickedCable) return;
+  pickedCable = name;
+  paintCables();
+}
 function applyItem(id) {
   const it = byId[id];
   const on = state.on.has(id);
@@ -294,6 +308,7 @@ function applyItem(id) {
     const prop = OPACITY_PROP[l.type];
     if (it.opacity != null && prop) map.setPaintProperty(l.id, prop, state.opacity[id] * (l.metadata.opacity ?? 1)); // a layer drawn lighter than its item
   }
+  if (id === 'worldcables') paintCables();
 }
 function setOn(id, on) {
   const it = byId[id];
@@ -305,6 +320,7 @@ function setOn(id, on) {
   if (it.group === 'base') { for (const k of baseDependent) applyItem(k); renderLegends(); }
   if (id === 'graticule') updateGraticule();
   if (id === 'depth') shoreFill();
+  if (id === 'worldcables' && !on && pickedCable !== null) depthPopup.remove(); // the cable it names no longer drawn
   labelPaint(); // the isobaths' colour follows what is under them
   renderMenu();
   writeHash();
@@ -1130,7 +1146,7 @@ search(map, maplibregl.Marker, free); // the search box (find a place)
 // As the depth shading has it (the sea's clipped tile: GEBCO, cut to the OSM coastline, the
 // Caspian from its own surface), rounded towards shallower (16.6 m reads 16 m), the place beside it; while the depth
 // shading or the isobaths are on, and not while measuring (a click there adds a point)
-const depthPopup = new maplibregl.Popup({ className: 'depthpop', maxWidth: '240px', focusAfterOpen: false });
+const depthPopup = new maplibregl.Popup({ className: 'depthpop', maxWidth: '240px', focusAfterOpen: false, padding: { top: 48, right: 0, bottom: 0, left: 0 } }); // clear of the bar, which lies over the map
 // The elevation profiles read (a line's Elevation profile pressed), by trace: the GIS export's surface
 // lengths come from these only, so that an export reads no tiles along lines nobody asked about
 // Each grid the sea's depths can be read from has its own (seaGrid): a profile read from one is not the other's
@@ -1165,29 +1181,58 @@ const elevationAt = async (p, z) => {
   if (!Number.isFinite(height) && d === undefined) throw new Error('the depth could not be read');
   return height;
 };
+// ---- a click on the map: the world's cables under it, and the sea's depth there ----------------------
+// free for it: no tool on, nothing being placed or attached
+const clickFree = () => !(drawing.tool || drawing.picking || drawing.repointing || drawing.suspended);
+const depthClicks = () => clickFree() && (state.on.has('depth') || state.on.has('isobaths'));
+// the world's cables within a few pixels of a point (a finger's: more), each once: name → planned
+const CABLE_PAD = matchMedia('(pointer: coarse)').matches ? 12 : 5;
+function cablesAt({ x, y }) {
+  if (!state.on.has('worldcables')) return new Map();
+  const fs = map.queryRenderedFeatures([[x - CABLE_PAD, y - CABLE_PAD], [x + CABLE_PAD, y + CABLE_PAD]], { layers: ['worldcables', 'worldcables-planned'] });
+  return new Map(fs.map((f) => [f.properties.name, !!f.properties.p]).sort(([a], [b]) => a.localeCompare(b)));
+}
+drawing.clickable = (point) => cablesAt(point).size > 0; // the hand over one (draw/drawing.js pointer)
+// what the popup says of them: one, picked at once; several, a list to pick from
+function cablesSaid(found) {
+  const status = (planned) => (planned ? 'cable, planned in 2022' : 'cable, in service in 2022');
+  if (found.size === 1) { const [[name, planned]] = found; pickCable(name); return h('div', { class: 'cable' }, h('b', {}, name), h('small', {}, status(planned))); }
+  const rows = [...found].map(([name, planned]) => h('button', { type: 'button', class: 'linkbtn', 'aria-pressed': 'false', title: status(planned),
+    onclick: (e) => { pickCable(name); for (const b of rows) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, name));
+  return h('div', { class: 'cable' }, h('small', {}, `${found.size} cables here: choose one`), ...rows);
+}
+depthPopup.on('close', () => pickCable(null));
 // the depth asked of the latest click only, and only while it still would be (no tool on, a depth layer on)
 let depthAsked = 0;
-const depthClicks = () => !(drawing.tool || drawing.picking || drawing.repointing || drawing.suspended) && (state.on.has('depth') || state.on.has('isobaths'));
 map.on('click', async (e) => {
-  if (!depthClicks()) return;
+  if (!clickFree()) return;
   if (e.cleared || drawing.hitAt(e.point).length) return; // a click on a drawing selects it; one that cleared the selection does only that
+  const found = cablesAt(e.point), asked = ++depthAsked, latest = () => asked === depthAsked && clickFree();
+  if (!found.size && !depthClicks()) return;
+  await null; // the last click's popup closes on this one first (its own listener), and with it its cable
+  // what the popup holds: the cables, if any, then the depth, its place and where it is from
+  const cables = found.size ? cablesSaid(found) : null;
+  const open = (...depth) => { depthPopup.setLngLat(e.lngLat).setDOMContent(h('div', {}, cables, ...depth)); if (!depthPopup.isOpen()) depthPopup.addTo(map); }; // (adding it again would close it, and drop the cable)
+  if (cables) open();
+  if (!depthClicks()) return;
   const { lng, lat } = e.lngLat, z = Math.min(DEM_SEA_MAX, Math.floor(map.getZoom()) + 1); // 256 px DEM tiles at z show at map zoom z − 1
-  const asked = ++depthAsked, box = map.getContainer();
+  const box = map.getContainer();
   box.setAttribute('aria-busy', 'true'); // the depth being looked up (said done before its popup, if any)
   // the grid it comes from: EMODnet's where its cell here is its own (gebco.js), surveyed or interpolated; else GEBCO's
   // with its source. Asked with the depth, said after it: the depth shown as soon as it is read. What
   // EMODnet's cell is, not to be read (an offline area keeps the depths alone): no grid named, rather than the wrong one
-  const lon = norm180(lng), still = () => asked === depthAsked && depthClicks(); // no other click since, no tool or layer switched meanwhile
+  // still: no other click since, no tool or layer switched meanwhile, the cables' popup not closed
+  const lon = norm180(lng), still = () => latest() && depthClicks() && (!cables || depthPopup.isOpen());
   const said = Promise.all([tidAt(lon, lat).catch(() => null), seaGrid() === 'gebco' ? 3 : emodnetAt(lon, lat).catch(() => null)]);
   const v = await depthAt([lon, lat], z).catch(() => null);
   const done = () => { if (asked === depthAsked) box.removeAttribute('aria-busy'); };
   if (!still() || !Number.isFinite(v)) done();
   if (!still()) return;
-  if (v === null) { depthPopup.setLngLat(e.lngLat).setDOMContent(h('div', {}, h('b', {}, 'Depth not available'), h('small', {}, 'the depths could not be read'))).addTo(map); return; }
-  if (!Number.isFinite(v)) { depthPopup.remove(); return; } // land, a lake, inland water: no depth here
+  if (v === null) { open(h('b', {}, 'Depth not available'), h('small', {}, 'the depths could not be read')); return; }
+  if (!Number.isFinite(v)) { if (!cables) depthPopup.remove(); return; } // land, a lake, inland water: no depth here
   // −1: shallower than 1 m, or sea the data calls dry (clip.js)
   const depth = fmtDepth(v).replace(/^u/, 'U'), from = h('small', {});
-  depthPopup.setLngLat(e.lngLat).setDOMContent(h('div', {}, h('b', {}, depth), h('span', { class: 'at' }, fmtPos(lat, lng)), from)).addTo(map);
+  open(h('b', {}, depth), h('span', { class: 'at' }, fmtPos(lat, lng)), from);
   const [code, emodnet] = await said;
   done();
   if (!still()) return;

@@ -1,7 +1,7 @@
 // The map's style, from the catalogue: every source, and every layer in draw order. A layer belongs
 // to a menu item through metadata.item; layers of a hidden item are set to visibility:none, and
 // MapLibre requests no tiles for a source whose layers are all hidden.
-import { DEM_CREDITS, ORTHO, ORTHO_MIN, EOX_YEARS, eoxKey, eoxOpen, eoxData, eoxTiles, SEAMARKS_MIN, CONTOURS_MIN, BREAKWATERS_Z, DEM_SEA_MAX, DEM_LAND_MAX, DEPTH_ZMAX, ISOBATH_MAX, OMT_TILEJSON, DENSITY, densityTiles, HA_CREDIT, GIBS, gibsTiles, CMEMS, ITEMS, DEPTH_SCHEMES, ISOBATH_ZOOMS, DEPTH_LEVELS, isMajorIsobath, NO_DEPTH, NO_DEPTH_M, SEAGRASS_ZOOMS, SEAGRASS_CLASSES, CABLES_Z, CABLE_COLOUR, CABLE_DASH } from './catalog.js';
+import { DEM_CREDITS, ORTHO, ORTHO_MIN, EOX_YEARS, eoxKey, eoxOpen, eoxData, eoxTiles, SEAMARKS_MIN, CONTOURS_MIN, BREAKWATERS_Z, DEM_SEA_MAX, DEM_LAND_MAX, DEPTH_ZMAX, ISOBATH_MAX, OMT_TILEJSON, DENSITY, densityTiles, HA_CREDIT, GIBS, gibsTiles, CMEMS, ITEMS, DEPTH_SCHEMES, ISOBATH_ZOOMS, DEPTH_LEVELS, isMajorIsobath, NO_DEPTH, NO_DEPTH_M, SEAGRASS_ZOOMS, SEAGRASS_CLASSES, CABLES_Z, CABLE_COLOURS, CABLE_DASH } from './catalog.js';
 import { HOSTS } from './hosts.js';
 import { ESRI_TILES, ESRI_CREDIT } from './esri.js';
 
@@ -91,6 +91,10 @@ function sources({ seaDemUrl, landDemUrl, isobathUrl, tidUrl, contourUrl, date, 
 const PIER_M = 3, BREAKWATER_M = 6, PIER_OUTLINE_PX = 0.6;
 const pierWidth = (extra, metres = PIER_M, from = 13) => ['interpolate', ['linear'], ['zoom'],
   ...[12, 13, 14, 15, 16, 17, 18, 19, 20, 22].filter((z) => z >= from).flatMap((z) => [z, +(Math.max(1, (metres * 2 ** z) / 55346) + extra).toFixed(2)])];
+// a world cable's width at each zoom, plus `extra` pixels (its casing's; half of it with the world in view); the one named `picked` (a click) wider
+export const CABLE_CASING_PX = 1.2;
+export const cableWidth = (extra = 0, picked = null) => ['interpolate', ['linear'], ['zoom'],
+  ...[[2, 0.9, extra / 2], [5, 1.8, extra], [8, 2.2, extra]].flatMap(([z, w, more]) => [z, picked === null ? w + more : ['case', ['==', ['get', 'name'], picked], w + 2.4 + more, w + more]])];
 const m = (item, variant) => ({ metadata: variant ? { item, variant } : { item } });
 // an item's layers from its tiles, one per variant, from its minzoom; a variant drawn lighter than
 // the item's opacity says so (its faint: app.js multiplies the opacity by it)
@@ -226,13 +230,15 @@ function layers() {
 
     ...overlayLayers(['maritime', 'protected', 'military', 'windfarms', 'platforms', 'pipelines']),
     // the world's cables, schematic: under EMODnet's, the ones reported; planned ones dashed (a filter
-    // each: a dash cannot follow a property), their names along them
-    ...[0, 1].map((p) => ({ id: p ? 'worldcables-planned' : 'worldcables', type: 'line', source: 'worldcables', 'source-layer': 'cables', ...m('worldcables'),
+    // each), on a white casing that keeps them read over the depths and Satellite; their names along
+    // them. One clicked stands out (app.js pickCable)
+    ...['-casing', ''].flatMap((part) => [0, 1].map((p) => ({ id: `worldcables${p ? '-planned' : ''}${part}`, type: 'line', source: 'worldcables', 'source-layer': 'cables', ...m('worldcables'),
       filter: ['==', ['get', 'p'], p], layout: { 'line-join': 'round' },
-      paint: { 'line-color': CABLE_COLOUR, 'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.7, 8, 1.6], ...(p && { 'line-dasharray': CABLE_DASH }) } })),
-    { id: 'worldcables-names', type: 'symbol', source: 'worldcables', 'source-layer': 'cables', minzoom: 4, ...m('worldcables'),
-      layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 10, 'symbol-spacing': 400 },
-      paint: { 'text-color': CABLE_COLOUR, ...HALO } },
+      paint: { 'line-color': part ? '#ffffff' : ['match', ['get', 'c'], ...CABLE_COLOURS.flatMap((colour, c) => [c, colour]), CABLE_COLOURS[0]],
+        'line-width': cableWidth(part ? CABLE_CASING_PX : 0), ...(p && !part && { 'line-dasharray': CABLE_DASH }) } }))),
+    { id: 'worldcables-names', type: 'symbol', source: 'worldcables', 'source-layer': 'cables', minzoom: 5, ...m('worldcables'),
+      layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 12, 'symbol-spacing': 500, 'text-padding': 6 },
+      paint: { 'text-color': C.ink, ...HALO, 'text-halo-width': 1.8 } },
     ...overlayLayers(['cables', 'wrecks']),
     { ...raster('seamarks', 'seamarks'), minzoom: SEAMARKS_MIN },
 

@@ -262,7 +262,7 @@ export class Drawing extends DrawStore {
     // over a handle, the cursor says what dragging it does; over a selected element, that it moves
     const h = this.sel.size && this.handleAt(e.point), hits = h ? [] : this.hitAt(e.point, 3);
     const role = h ? h.role : hits.some((id) => this.chosen(id)) ? 'move' : null;
-    this.map.getCanvas().style.cursor = role ? CURSOR[role] : hits.length ? 'pointer' : '';
+    this.map.getCanvas().style.cursor = role ? CURSOR[role] : hits.length || this.clickable?.(e.point) ? 'pointer' : ''; // clickable: what the page's own click takes there (app.js: a cable)
   }
   // hide or show the selection and hover marks (the PNG export captures the map without them)
   showMarks(on) {

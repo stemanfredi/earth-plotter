@@ -590,12 +590,27 @@ await section('seagrass', async () => {
 
 await section('world cables', async () => {
   // TeleGeography's cables of 2022 (our own tiles) over the Atlantic, with their legend and their credit
-  const wc = await open('#v=4/38/-40/0&on=chart,coastline,worldcables,legend', ctx, 'elements');
+  const wc = await open('#v=5.2/40/-35/0&on=chart,coastline,depth,worldcables,legend', ctx, 'elements');
   await until(wc, () => map.queryRenderedFeatures({ layers: ['worldcables'] }).length > 0, null, 30000);
   const [wcDrawn, wcNamed, wcLegend, wcCredit] = await wc.evaluate(() => [map.queryRenderedFeatures({ layers: ['worldcables', 'worldcables-planned'] }).length,
     map.queryRenderedFeatures({ layers: ['worldcables-names'] }).length,
     document.querySelector('#legends canvas[data-legend=worldcables]')?.getAttribute('aria-label') || '', document.querySelector('.credits-text')?.textContent || '']);
   check(wcDrawn > 5 && wcNamed > 0 && /Planned in 2022/.test(wcLegend) && /TeleGeography/.test(wcCredit) && !wc.errors.length, `world cables: ${wcDrawn} drawn, ${wcNamed} named, with their legend and credit ${wc.errors.join(' | ')}`);
+  // a click on one: its name and the depth in the popup, the cable picked out; the popup closed, as before
+  const spot = await wc.evaluate(() => {
+    const r = map.getCanvas().getBoundingClientRect();
+    for (let y = 200; y < 600; y += 4) for (let x = 450; x < 1100; x += 25) {
+      const names = new Set(map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: ['worldcables', 'worldcables-planned'] }).map((f) => f.properties.name));
+      if (names.size === 1) return { x: r.left + x, y: r.top + y, name: [...names][0] };
+    }
+    return null;
+  });
+  await wc.mouse.click(spot.x, spot.y);
+  await until(wc, () => document.querySelector('.depthpop .at'), null, 15000);
+  const width = () => wc.evaluate(() => JSON.stringify(map.getPaintProperty('worldcables', 'line-width')));
+  const [popped, picked] = [await wc.evaluate(() => document.querySelector('.depthpop .maplibregl-popup-content > div')?.textContent || ''), await width()];
+  await wc.click('.depthpop .maplibregl-popup-close-button');
+  check(popped.startsWith(spot.name) && /cable, (in service|planned) in 2022\d+ m/.test(popped) && picked.includes(spot.name) && !(await width()).includes(spot.name) && !wc.errors.length, `world cables: a click names one, with the depth (${popped}), and picks it out until closed ${wc.errors.join(' | ')}`);
   await wc.close();
 });
 

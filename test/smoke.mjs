@@ -596,7 +596,7 @@ await section('world cables', async () => {
     map.queryRenderedFeatures({ layers: ['worldcables-names'] }).length,
     document.querySelector('#legends canvas[data-legend=worldcables]')?.getAttribute('aria-label') || '', document.querySelector('.credits-text')?.textContent || '']);
   check(wcDrawn > 5 && wcNamed > 0 && /Planned in 2022/.test(wcLegend) && /TeleGeography/.test(wcCredit) && !wc.errors.length, `world cables: ${wcDrawn} drawn, ${wcNamed} named, with their legend and credit ${wc.errors.join(' | ')}`);
-  // a click on one: its name and the depth in the popup, the cable picked out; the popup closed, as before
+  // a click on one: its name in the popup, not the depth, the cable picked out; the popup closed, as before
   const spot = await wc.evaluate(() => {
     const r = map.getCanvas().getBoundingClientRect();
     for (let y = 200; y < 600; y += 4) for (let x = 450; x < 1100; x += 25) {
@@ -606,11 +606,12 @@ await section('world cables', async () => {
     return null;
   });
   await wc.mouse.click(spot.x, spot.y);
-  await until(wc, () => document.querySelector('.depthpop .at'), null, 15000);
+  await until(wc, () => document.querySelector('.depthpop .cable'), null, 15000);
+  await settled(wc);
   const width = () => wc.evaluate(() => JSON.stringify(map.getPaintProperty('worldcables', 'line-width')));
   const [popped, picked] = [await wc.evaluate(() => document.querySelector('.depthpop .maplibregl-popup-content > div')?.textContent || ''), await width()];
   await wc.click('.depthpop .maplibregl-popup-close-button');
-  check(popped.startsWith(spot.name) && /cable, (in service|planned) in 2022\d+ m/.test(popped) && picked.includes(spot.name) && !(await width()).includes(spot.name) && !wc.errors.length, `world cables: a click names one, with the depth (${popped}), and picks it out until closed ${wc.errors.join(' | ')}`);
+  check(popped.startsWith(spot.name) && /cable, (in service|planned) in 2022$/.test(popped) && picked.includes(spot.name) && !(await width()).includes(spot.name) && !wc.errors.length, `world cables: a click names one, without the depth (${popped}), and picks it out until closed ${wc.errors.join(' | ')}`);
   await wc.close();
 });
 

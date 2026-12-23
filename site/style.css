@@ -389,7 +389,6 @@ body.finding .search { display: flex; }
 .depthpop b { font-size: 14px; margin-right: 8px; }
 .depthpop .at { font-size: 11px; color: var(--soft); white-space: nowrap; }
 .depthpop small { display: block; color: var(--soft); }
-.depthpop .cable:not(:last-child) { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .depthpop .cable .linkbtn { display: block; min-height: 24px; text-align: left; }
 .depthpop .cable .linkbtn[aria-pressed="true"] { font-weight: 600; color: var(--ink); text-decoration: none; }
 

@@ -1181,7 +1181,7 @@ const elevationAt = async (p, z) => {
   if (!Number.isFinite(height) && d === undefined) throw new Error('the depth could not be read');
   return height;
 };
-// ---- a click on the map: the world's cables under it, and the sea's depth there ----------------------
+// ---- a click on the map: the world's cables under it, else the sea's depth there ----------------------
 // free for it: no tool on, nothing being placed or attached
 const clickFree = () => !(drawing.tool || drawing.picking || drawing.repointing || drawing.suspended);
 const depthClicks = () => clickFree() && (state.on.has('depth') || state.on.has('isobaths'));
@@ -1207,29 +1207,28 @@ let depthAsked = 0;
 map.on('click', async (e) => {
   if (!clickFree()) return;
   if (e.cleared || drawing.hitAt(e.point).length) return; // a click on a drawing selects it; one that cleared the selection does only that
-  const found = cablesAt(e.point), asked = ++depthAsked, latest = () => asked === depthAsked && clickFree();
-  if (!found.size && !depthClicks()) return;
-  await null; // the last click's popup closes on this one first (its own listener), and with it its cable
-  // what the popup holds: the cables, if any, then the depth, its place and where it is from
-  const cables = found.size ? cablesSaid(found) : null;
-  const open = (...depth) => { depthPopup.setLngLat(e.lngLat).setDOMContent(h('div', {}, cables, ...depth)); if (!depthPopup.isOpen()) depthPopup.addTo(map); }; // (adding it again would close it, and drop the cable)
-  if (cables) open();
+  const found = cablesAt(e.point), asked = ++depthAsked, box = map.getContainer();
+  const open = (...said) => { depthPopup.setLngLat(e.lngLat).setDOMContent(h('div', {}, ...said)); if (!depthPopup.isOpen()) depthPopup.addTo(map); }; // (adding it again would close it, and drop the cable)
+  if (found.size) { // a cable: what was asked about, not the depth under it
+    box.removeAttribute('aria-busy'); // a depth still being read is not shown
+    await null; // the last click's popup closes on this one first (its own listener), and with it its cable
+    open(cablesSaid(found));
+    return;
+  }
   if (!depthClicks()) return;
   const { lng, lat } = e.lngLat, z = Math.min(DEM_SEA_MAX, Math.floor(map.getZoom()) + 1); // 256 px DEM tiles at z show at map zoom z − 1
-  const box = map.getContainer();
   box.setAttribute('aria-busy', 'true'); // the depth being looked up (said done before its popup, if any)
   // the grid it comes from: EMODnet's where its cell here is its own (gebco.js), surveyed or interpolated; else GEBCO's
   // with its source. Asked with the depth, said after it: the depth shown as soon as it is read. What
   // EMODnet's cell is, not to be read (an offline area keeps the depths alone): no grid named, rather than the wrong one
-  // still: no other click since, no tool or layer switched meanwhile, the cables' popup not closed
-  const lon = norm180(lng), still = () => latest() && depthClicks() && (!cables || depthPopup.isOpen());
+  const lon = norm180(lng), still = () => asked === depthAsked && depthClicks(); // no other click since, no tool or layer switched meanwhile
   const said = Promise.all([tidAt(lon, lat).catch(() => null), seaGrid() === 'gebco' ? 3 : emodnetAt(lon, lat).catch(() => null)]);
   const v = await depthAt([lon, lat], z).catch(() => null);
   const done = () => { if (asked === depthAsked) box.removeAttribute('aria-busy'); };
   if (!still() || !Number.isFinite(v)) done();
   if (!still()) return;
   if (v === null) { open(h('b', {}, 'Depth not available'), h('small', {}, 'the depths could not be read')); return; }
-  if (!Number.isFinite(v)) { if (!cables) depthPopup.remove(); return; } // land, a lake, inland water: no depth here
+  if (!Number.isFinite(v)) { depthPopup.remove(); return; } // land, a lake, inland water: no depth here
   // −1: shallower than 1 m, or sea the data calls dry (clip.js)
   const depth = fmtDepth(v).replace(/^u/, 'U'), from = h('small', {});
   open(h('b', {}, depth), h('span', { class: 'at' }, fmtPos(lat, lng)), from);

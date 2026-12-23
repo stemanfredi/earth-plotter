@@ -1287,12 +1287,9 @@ const parsed = (html) => new DOMParser().parseFromString(html, 'text/html').body
 // as text, for the exports
 const attributionText = () => creditParts().map((p) => parsed(p).textContent).join(' · ');
 // on screen: their text, and their links (https only) as new links; no other markup is kept, so
-// a credit never adds anything to the page but text and links, whoever wrote it. A credit with no
-// link (a picture's, the user's own words) is a name all the same: drawn as the links are
+// a credit never adds anything to the page but text and links, whoever wrote it
 function creditNodes(html) {
-  const nodes = [...parsed(html).childNodes];
-  if (!nodes.some((n) => n.nodeName === 'A')) return [h('span', { class: 'cname' }, nodes.map((n) => n.textContent).join(''))];
-  return nodes.map((n) => (n.nodeName === 'A' && /^https:\/\//.test(n.getAttribute('href'))
+  return [...parsed(html).childNodes].map((n) => (n.nodeName === 'A' && /^https:\/\//.test(n.getAttribute('href'))
     ? h('a', { href: n.getAttribute('href'), target: '_blank', rel: 'noopener noreferrer' }, n.textContent) : n.textContent));
 }
 // once a frame at most, as the layers and sources change

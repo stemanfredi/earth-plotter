@@ -160,3 +160,10 @@ test('every address on our data host is in DATA_HOST, which the weekly data chec
   for (const [name, url] of onHost) assert.ok(listed.has(url), `catalog.js ${name} (${url}) is not in DATA_HOST`);
   for (const d of catalog.DATA_HOST) assert.ok(['zarr', 'tiles'].includes(d.kind) && d.name, `${d.url}: a name and a kind the check knows`);
 });
+
+test('a box to tick: one of its item\'s two variants, and not the default', () => {
+  for (const it of ITEMS.filter((i) => i.tick)) {
+    const keys = Object.keys(it.variants);
+    assert.deepEqual([keys.length, keys[1]], [2, it.tick], it.id);
+  }
+});

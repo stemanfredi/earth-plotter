@@ -134,6 +134,7 @@ body.loading .spin { visibility: visible; animation: spin .8s linear infinite; }
 .more[aria-expanded="true"] { background: var(--sel); color: var(--accent); }
 .controls { display: grid; gap: 6px; padding: 0 8px 8px 0; }
 .controls select { width: 100%; padding: 2px 8px; }
+.controls .fcheck input { min-height: 0; margin: 0; }
 .keybox { display: grid; gap: 4px; }
 .keybox .note { margin: 0; }
 .keyrow { display: flex; gap: 6px; }

@@ -324,6 +324,7 @@ export const CMEMS_DEPTHS = [0, 10, 20, 50, 100, 200, 500, 1000];
 // europe: its data covers European seas only (its name says so): greyed out, no legend, while the view is elsewhere (EUROPE).
 // opacity: default value of the item's slider (absent = no slider).
 // variants: alternatives inside one item; only the chosen variant's layers draw.
+// tick: of two variants, the one that only adds to the other: a box to tick, not a menu.
 // section: in the Ocean data group, the heading its entries go under in the menus.
 export const GROUPS = [
   // the foundation first (the base, the sea's depths and marks, then what is known of its bed), then what lies on it, then what is written over it
@@ -426,7 +427,7 @@ export const ITEMS = [
         ['France (SIGCables)', '#ff8c00'], ['UK (OGA)', '#3737ff']].map(([label, colour]) => ({ label, colour, line: true, casing: '#ff0000' }))),
     info: { ...HUMAN_ACTIVITIES, src: 'EMODnet Human Activities, from national authorities and operators', res: 'Submarine cables, in service and out of use, as each country reports them: routes, not surveyed positions. Telecommunication: red, with a centre line in the colour of who reported it (Germany, Spain, Malta, Netherlands, France, UK). Power: only where reported, Norwegian, Dutch, French and German waters; none elsewhere (the Mediterranean\'s, the Baltic\'s) yet' } },
   { id: 'worldcables', group: 'uses', label: 'Cables (world, 2022)', opacity: 1, kind: 'classes', legendSub: 'schematic; colours only tell them apart',
-    variants: { click: 'Names on click', map: 'Names on the map' }, // a click names one either way (app.js)
+    variants: { plain: 'No names on the map', names: 'Names on the map' }, tick: 'names', // a click names one either way (app.js)
     legend: () => [{ label: 'In service', colour: CABLE_COLOURS[0], line: true }, { label: 'Planned in 2022', colour: CABLE_COLOURS[0], line: true, dash: CABLE_DASH }],
     info: { src: 'TeleGeography, Submarine Cable Map, as of 2 September 2022, cut into tiles at geodata.earthplotter.org (lines and names only)', lic: 'CC BY-NC-SA 3.0: non-commercial use only, attribution required, adaptations under the same licence', res: 'World, telecommunication cables: click one for its name and its whole course. Schematic: what each cable joins and roughly which way it goes, not where it lies. Not updated since: later cables are missing, some shown may be retired since, some planned never laid. For European seas see Cables (Europe)', url: 'https://www.submarinecablemap.com' } },
   { id: 'pipelines', group: 'uses', label: 'Pipelines (Europe)', europe: true, opacity: 1, kind: 'classes', legendSub: 'status',

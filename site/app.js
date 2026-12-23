@@ -829,7 +829,12 @@ function controlsOf(it) {
   const kind = kindOf(it.id)?.controls;
   if (!it.variants && !kind) return null;
   return h('div', { class: 'controls', hidden: !state.on.has(it.id) }, // the time and depth: at the panel's head
-    it.variants ? select(`${it.label} variant`, Object.entries(it.variants), state.variant[it.id], (v) => setVariant(it.id, v), { class: 'variant' }) : null, kind?.(it));
+    it.tick ? tickOf(it) : it.variants ? select(`${it.label} variant`, Object.entries(it.variants), state.variant[it.id], (v) => setVariant(it.id, v), { class: 'variant' }) : null, kind?.(it));
+}
+// its variant that only adds to the other, as a box to tick
+function tickOf(it) {
+  const other = Object.keys(it.variants).find((v) => v !== it.tick);
+  return h('label', { class: 'fcheck' }, h('input', { type: 'checkbox', checked: state.variant[it.id] === it.tick, onchange: (e) => setVariant(it.id, e.target.checked ? it.tick : other) }), it.variants[it.tick]);
 }
 function itemRow(it) {
   const input = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id: `i-${it.id}`, checked: state.on.has(it.id), onchange: (e) => setOn(it.id, e.target.checked) });

@@ -231,12 +231,12 @@ function layers() {
     ...overlayLayers(['maritime', 'protected', 'military', 'windfarms', 'platforms', 'pipelines']),
     // the world's cables, schematic: under EMODnet's, the ones reported; planned ones dashed (a filter
     // each), on a white casing that keeps them read over the depths and Satellite; their names along
-    // them. One clicked stands out (app.js pickCable)
+    // them if asked (its variant). One clicked stands out (app.js pickCable)
     ...['-casing', ''].flatMap((part) => [0, 1].map((p) => ({ id: `worldcables${p ? '-planned' : ''}${part}`, type: 'line', source: 'worldcables', 'source-layer': 'cables', ...m('worldcables'),
       filter: ['==', ['get', 'p'], p], layout: { 'line-join': 'round' },
       paint: { 'line-color': part ? '#ffffff' : ['match', ['get', 'c'], ...CABLE_COLOURS.flatMap((colour, c) => [c, colour]), CABLE_COLOURS[0]],
         'line-width': cableWidth(part ? CABLE_CASING_PX : 0), ...(p && !part && { 'line-dasharray': CABLE_DASH }) } }))),
-    { id: 'worldcables-names', type: 'symbol', source: 'worldcables', 'source-layer': 'cables', minzoom: 5, ...m('worldcables'),
+    { id: 'worldcables-names', type: 'symbol', source: 'worldcables', 'source-layer': 'cables', minzoom: 5, ...m('worldcables', 'map'),
       layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 12, 'symbol-spacing': 500, 'text-padding': 6 },
       paint: { 'text-color': C.ink, ...HALO, 'text-halo-width': 1.8 } },
     ...overlayLayers(['cables', 'wrecks']),

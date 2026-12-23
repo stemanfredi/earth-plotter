@@ -489,8 +489,9 @@ const KINDS = {
     legend(id) {
       // the URL of its service's legend, the URLs of several, or the classes themselves
       const src = byId[id].legend(state.variant[id]), urls = typeof src === 'string' ? [src] : typeof src[0] === 'string' ? src : null;
+      // (its variant named where it is other data, tiles of its own; not where it is the names written or not)
       return { key: urls ? urls.join(' ') : `${id}:${state.variant[id]}`, ready: urls ? classesOf(urls) : src,
-        paint: (el, cls) => drawClasses(el, byId[id].label, [byId[id].variants?.[state.variant[id]], byId[id].legendSub].filter(Boolean).join(' · '), cls) };
+        paint: (el, cls) => drawClasses(el, byId[id].label, [byId[id].tiles && byId[id].variants?.[state.variant[id]], byId[id].legendSub].filter(Boolean).join(' · '), cls) };
     },
   },
   // EMODnet and EMSA density: a period of its own (a year or a month), not the map's time

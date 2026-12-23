@@ -590,8 +590,14 @@ await section('seagrass', async () => {
 
 await section('world cables', async () => {
   // TeleGeography's cables of 2022 (our own tiles) over the Atlantic, with their legend and their credit
-  const wc = await open('#v=5.2/40/-35/0&on=chart,coastline,depth,worldcables,legend', ctx, 'elements');
+  const wc = await open('#v=5.2/40/-35/0&on=chart,coastline,depth,worldcables,legend', ctx, 'layers', ['uses']);
   await until(wc, () => map.queryRenderedFeatures({ layers: ['worldcables'] }).length > 0, null, 30000);
+  // their names on the map only once asked for in the menu under its switch, and the link says so
+  const names = () => wc.evaluate(() => map.queryRenderedFeatures({ layers: ['worldcables-names'] }).length), unasked = await names();
+  await wc.selectOption('select.variant[aria-label^="Cables (world"]', 'map');
+  await until(wc, () => map.queryRenderedFeatures({ layers: ['worldcables-names'] }).length > 0, null, 15000);
+  await until(wc, () => /worldcables:map/.test(decodeURIComponent(location.hash)));
+  check(unasked === 0 && (await names()) > 0 && /worldcables:map/.test(decodeURIComponent(await wc.evaluate(() => location.hash))), `world cables: names on the map only once chosen (${unasked}, then ${await names()}), kept in the link`);
   const [wcDrawn, wcNamed, wcLegend, wcCredit] = await wc.evaluate(() => [map.queryRenderedFeatures({ layers: ['worldcables', 'worldcables-planned'] }).length,
     map.queryRenderedFeatures({ layers: ['worldcables-names'] }).length,
     document.querySelector('#legends canvas[data-legend=worldcables]')?.getAttribute('aria-label') || '', document.querySelector('.credits-text')?.textContent || '']);

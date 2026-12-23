@@ -124,7 +124,7 @@ Two things are the project's own and need replacing in a copy:
      there, with its kind (a unit test fails while it is missing; the weekly
      data check then asks for it);
   3. the folder uploaded, as the data host's own notes say (cached a year,
-     immutable), and its path added to the host's rate-limit rule;
+     immutable; the host's rate limit covers every path);
   4. the smoke test run against the real host, then the change merged.
 
 A copy that adds a host adds it to `site/hosts.js` and runs `npm run vendor`

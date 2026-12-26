@@ -16,7 +16,7 @@ import { placeOnMap, room } from './placemap.js';
 import { CIRC, D2R } from '../geo.js';
 
 const OPEN = 'earthplotter.images.open'; // the group open, kept in this browser as the other groups are
-const BEFORE = 'gebco-tid'; // the first layer over the base map and the depth shading (style.js)
+const BEFORE = 'depth-paper'; // the first layer over the base map, the depth shading and its relief (style.js)
 const layerId = (id) => `image-${id}`;
 // a short text for what a layer draws (its file, pins, crop): a new one when that changes
 const hashOf = (t) => { let x = 2166136261; for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return (x >>> 0).toString(36); };

@@ -8,17 +8,18 @@ import { h, editInPlace } from './dom.js';
 import { slug, fmtBytes } from './format.js';
 import { icon, UI_ICON } from './icons.js';
 import { HOSTS, OFFLINE_PREFIXES } from './hosts.js';
-import { OMT_TILEJSON, DEM_TILES, DEM_LAND_MAX, DEM_SEA_MAX, OMT_MAX, SEAMARKS_MIN, CONTOURS_MIN, DEM_CREDITS, ISOBATH_MAX, BREAKWATERS, BREAKWATERS_Z } from './catalog.js';
+import { OMT_TILEJSON, DEM_TILES, DEM_LAND_MAX, DEPTH_DATA_MAX, OMT_MAX, SEAMARKS_MIN, CONTOURS_MIN, DEM_CREDITS, ISOBATH_MAX, CELLS_MIN, BREAKWATERS, BREAKWATERS_Z } from './catalog.js';
 import { FONTS, GLYPHS, SEAMARK_TILES } from './style.js';
 import { fetchInto, timed, tileUrl, listedTiles } from './net.js';
 import { tileXY, MAX_LAT } from './geo.js';
 import { ask } from './menu.js';
 import { zip, unzip } from './zip.js';
 import { startClipWorker } from './clip.js';
+import { tileIn } from './gebco.js';
 
 // the map's sources an area keeps (style.js): without a connection, theirs fail only beyond the
 // saved areas, which is no fault to mark
-export const KEPT_SOURCES = new Set(['omt', 'dem', 'dem-sea', 'contours', 'isobaths', 'seamarks', 'breakwaters']);
+export const KEPT_SOURCES = new Set(['omt', 'dem', 'dem-sea', 'relief-sea', 'depth-paper', 'contours', 'isobaths', 'seamarks', 'breakwaters']);
 // OpenFreeMap's terms for an offline download: at most 3,000 tiles or 50 MB
 export const BASE_TILES = 3000;
 const BASE_BYTES = 50e6;
@@ -143,7 +144,12 @@ async function saveArea({ bounds, from, top, name, signal, progress = () => {} }
     const elevation = [
       ...range(from + 1, Math.min(top + 1, DEM_LAND_MAX)).map(cut('land', 'bitmap')),
       ...range(Math.max(from, CONTOURS_MIN), Math.min(top, DEM_LAND_MAX), 1).map(cut('land', 'contourElevation')), // drawn from CONTOURS_MIN
-      ...range(from + 1, Math.min(top + 1, DEM_SEA_MAX)).map(cut('sea', 'bitmap')),
+      ...range(from + 1, Math.min(top + 1, DEPTH_DATA_MAX)).flatMap((t) => ['bitmap', 'paper'].map((op) => cut('sea', op)(t))), // the relief, and the tiles above: of the same files
+      ...(top >= CELLS_MIN ? range(CELLS_MIN, CELLS_MIN).map(cut('sea', 'cells')) : []), // what a click says of a depth, once the grids' own cells are kept
+      // in European seas GEBCO's depths too, the other choice: the page reads neither's files for the other's
+      ...range(from + 1, Math.min(top + 1, DEPTH_DATA_MAX)).filter((t) => tileIn(...t)).flatMap((t) => ['bitmap', 'paper'].map((op) => cut('sea-gebco', op)(t))),
+      ...(top >= CELLS_MIN ? range(CELLS_MIN, CELLS_MIN).filter((t) => tileIn(...t)).map(cut('sea-gebco', 'cells')) : []),
+      ...range(from, Math.min(top, ISOBATH_MAX)).filter((t) => tileIn(...t)).map(cut('sea-gebco', 'isobaths')),
       ...range(from, Math.min(top, ISOBATH_MAX)).map(cut('sea', 'isobaths')), // the depths' neighbours read from GEBCO, the coastline of its own tile only: no ring
     ];
     // the breakwaters and groynes (our own tiles, one zoom, magnified above): its index, and of its tiles in
@@ -174,7 +180,7 @@ async function saveArea({ bounds, from, top, name, signal, progress = () => {} }
     // the cut after the base map, whose tiles it reads from the area: 4 at a time, as its own reads
     // of the base map (a shore at lower zooms) are OpenFreeMap's too
     if (!stopped()) {
-      clip = startClipWorker([{ mode: 'sea' }, { template: DEM_TILES, mode: 'land' }].map((init) => ({ ...init, omtTileJson: OMT_TILEJSON, remember: false, keep: { cache: id, reload: area.reload } })), { stored: area.stored });
+      clip = startClipWorker([{ mode: 'sea' }, { mode: 'sea', grid: 'gebco', name: 'sea-gebco' }, { template: DEM_TILES, mode: 'land' }].map((init) => ({ ...init, omtTileJson: OMT_TILEJSON, remember: false, keep: { cache: id, reload: area.reload } })), { stored: area.stored });
       await pool(elevation, 4);
     }
     if (signal?.aborted) throw new Error('cancelled');

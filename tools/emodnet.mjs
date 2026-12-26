@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // EMODnet's depths as one store for Earth Plotter, over EMODnet's area: the page reads it there
-// (site/gebco.js), at every zoom, and GEBCO's own store elsewhere. Published as plain files at
+// (site/gebco.js), at every zoom, and GEBCO's own store elsewhere. elevation.zarr is published as plain files at
 // geodata.earthplotter.org/emodnet-2024/, beside gebco-2026/ (tools/gebco.mjs).
 //
 //   node tools/emodnet.mjs download DIR                  EMODnet's DTM 2024 chunks into DIR/dtm (resumable)
@@ -30,7 +30,8 @@
 //                 missing is a broken upload, and a saved offline area holds every chunk it reads
 // source.zarr     int8, the same levels: 1 where the cell is EMODnet's survey, 2 its interpolation,
 //                 3 GEBCO's water, 0 land (fill 0); level k+1 the most common among 2 × 2
-//                 (interpolated on a tie with surveyed). The depth on a click says which, and the Depth sources layer draws it
+//                 (interpolated on a tie with surveyed). Not published: tools/origin.mjs reads it, and says
+//                 more of each cell to the page
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, statSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

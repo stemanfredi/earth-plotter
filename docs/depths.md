@@ -78,36 +78,83 @@ source reference and the count of values are the same in both. A rule of
 this project's own to tell them apart would be a guess about a guess, so
 there is none. The depths stay EMODnet's, and the page says what they are.
 
-## What a click on the water says
+## How a depth was obtained
 
-- **EMODnet 2024 · surveyed.** Soundings fall in this cell.
-- **EMODnet 2024 · interpolated: no soundings here.** EMODnet's estimate.
-- **EMODnet 2024 · none here: from the water beside it.** EMODnet calls
-  this cell land, but the base map has sea here and EMODnet has water close
-  by. The depth is that water's, fading to the shore.
-- **GEBCO 2026 · surveyed, optical, estimated, or another grid.** GEBCO's
-  depth, with the kind of source GEBCO gives for it. Outside Europe always;
-  inside it only where EMODnet has no water within about 600 m (some ports
-  and lagoons, and coasts it leaves out). That is 0.6 % of all the water in
-  its area but 3 to 5 % of the water shallower than 200 m, and about a
-  fifth on the south coast of Turkey and in the Levant.
-  GEBCO's "surveyed" is generous: in the Aegean more than half the cells it
-  calls surveyed are cells EMODnet marks as interpolated.
+One of four words, for every depth of both grids:
 
-The *Depth sources* layer shows the same for the whole view: green
-surveyed, orange estimated or interpolated, blue read from a satellite
-image, grey from another grid. Where nothing is coloured, the grid has no
-depth of its own.
+- **measured.** By echo sounder, lead line, laser: somebody was there.
+- **from a satellite image.** Read from the water's colour: a few metres of
+  clear water at most.
+- **estimated.** Interpolated, or predicted from gravity, or taken from the
+  contours of a chart.
+- **not stated.** The publisher does not say.
+
+The word follows a depth to where its publisher took it from:
+
+- EMODnet names a **survey**: measured. Where it also flags the cell as
+  interpolated (a tenth of the water of its area), measured if EMODnet counts at
+  least one delivered value in the cell, else estimated.
+- EMODnet names a **grid compiled by others** (GEBCO's of 2024, the Arctic's
+  IBCAO): what GEBCO's type code says of the place, from the release of GEBCO that
+  holds the value.
+- The depth is **GEBCO's**: its type code.
+
+No information is never read as measured. An earlier version of the page
+called surveyed every cell EMODnet does not flag as interpolated. North of 63° N
+that was wrong over about 1.3 million km²: EMODnet took those depths from
+IBCAO, which is partly predicted from gravity, and does not flag them.
+
+What the count does not say: a delivered value may be a sounding, or a node of
+a survey's own finished grid (Ireland's survey of 2000 to 2002 was delivered so,
+and is flagged whole). EMODnet does not tell the two apart.
+
+`tools/origin.mjs` makes the data, and says the rule again beside the code.
+
+**A click on the water** gives the depth, the place, whose depth it is and the
+word; on hatched water, *Depth not known*. *None here: from the water beside it* means that the grid has land where
+the base map has sea: the depth is that of the water beside, fading to the shore.
+In EMODnet's area the depth is GEBCO's only where EMODnet has no water
+within about 600 m (some ports and lagoons, and coasts it leaves out).
+
+## What the map says at rest
+
+The same answer is on the map's face, by the same rule and from the same
+cells (`site/origin.js`). `test/agree.mjs` checks that a line, a click and the
+layer agree with the grids' own cells, at places known and at random.
+
+- **The isobaths, from zoom 6.** No isobath is measured: every one is traced
+  between depths. Solid means that the depths it is traced on were measured; broken,
+  that they were not, or that nobody says: an approximate contour, as nautical
+  charts call it and draw it (INT 1, I 31). In
+  one sentence: a line is solid where at least half of the cells in a square
+  of 16 pixels round it were measured, and a stretch under 24 pixels takes
+  its neighbours' kind. Cell by cell the kinds change 57 times in 1000 pixels
+  (the mean of ten views), and a third of the line lies in stretches too short
+  to see; by the rule they change twice. The price: a part of the line says other
+  than the one cell under it, most where measured and interpolated cells alternate
+  (the Oslofjord). The click says the cell's own. Below zoom 6 the lines are plain,
+  and closed ones smaller than 24 pixels are left out; to zoom 9 the same of those
+  not measured, too short for two dashes. Where how a depth was measured could
+  not be read, the line is broken and the legend says so.
+- **Only what was measured, at every zoom.** The depths' colours where they were
+  measured, paper where they were not, and in the legend how much of the sea
+  in view is which. It is the picture for the oceans, where the lines say
+  little: ship tracks, and the blank between them.
+
+The shares are counted on the grids' own cells at every zoom. An earlier
+version kept at each coarser level the commonest kind of the level below: in
+the Tyrrhenian, where one column of cells in nine is flagged interpolated,
+four levels of that called the whole sea estimated.
 
 ## Comparing the two grids
 
 At the head of the *Sea* group, in Layers, is the one choice: *Depths in
 Europe* from *EMODnet*, as described here, or from *GEBCO*, as everywhere
 else and as the page drew them before. Each layer drawn from the depths
-(*Depth shading*, *Isobaths*, *Depth sources*) says its source behind its
+(*Depth shading*, *Isobaths*, *Only what was measured*) says its source behind its
 ⋯. The
 shading, the isobaths, the depth on a click, a line's elevation profile and
-*Depth sources* all follow it, and a link keeps it. With GEBCO chosen the
+*Only what was measured* all follow it, and a link keeps it. With GEBCO chosen the
 depth shading's legend names GEBCO alone, and so do a click and the credits.
 
 It is there so that the choice of grid can be checked by anyone, place by
@@ -134,11 +181,15 @@ there. A curved profile is better on steep coasts and worse on flat ones. No
 single rule fits, so the simplest is kept, and the 5 m and 10 m lines close
 to a steep shore are the least certain on the map.
 
-Land below sea level is never tinted, and sea a grid calls dry is drawn in
-the shallowest class. Inland water is classed once per water body, from the
-grid at its shore: at sea level (limans, lagoons, harbour basins) it is drawn
-flat in the shallowest class, its depth unknown; lakes above it are grey,
-with no depth data. The Caspian's depths are measured from its surface
+Land below sea level is never tinted. Sea a grid calls land is drawn as the shore of the
+grid's own water for about a cell beyond it (115 or 460 m); farther, it is
+hatched grey, *dries, or depth not known*: tidal flats, harbours, reefs. Unknown is not
+shallow, and an earlier version that drew 600 m of it in the shallowest class made
+most of that class on the Wadden Sea and at Singapore a guess. The edge follows the share of
+water among the cells round a place, so it is a curve and not the corners of cells. Inland water is classed once per water body, from the grid at its
+shore: at sea level (limans, lagoons, harbour basins) it is drawn as the sea
+is, where the grid has water of its own in it; lakes above it are hatched, with
+no depth data. The Caspian's depths are measured from its surface
 (−28 m), not from sea level.
 
 ## The isobaths' depths
@@ -148,9 +199,13 @@ zoomed in: 3000 and 5000 m from zoom 2 (ridges, trenches, abyssal plains);
 200 m (the shelf edge) and every 1000 m from zoom 4; 20, 50, 100 and 500 m
 from zoom 6; 10, 30, 300, 1500 and 2500 m from zoom 8; 5 m from zoom 10.
 They are traced on the depths as the grids have them, to zoom 12 (about 38 m
-per pixel), and cut to the coastline as the base map draws it at each zoom;
-above zoom 14 both are magnified together. The depth shading stops above
-zoom 12, where the data has no more detail.
+per pixel), half a metre deeper than their name: GEBCO is in whole metres, and on a flat shelf
+a line at exactly 20 m would follow the edges of its cells. The bands of colour change at the same
+half metre, so that a colour's edge lies on its isobath. They are cut to the coastline as the base map draws it at each zoom;
+above zoom 14 both are magnified together. The depth shading and the relief go on
+too, cut to the coastline of each zoom to 14: above zoom 12 they are magnified, not
+finer. One depth is a square of about 15 pixels at zoom 14 in European seas, and
+of about 60 elsewhere. A sea turning white there read as deep, or as no data.
 
 ## Where the two grids meet
 

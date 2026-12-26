@@ -12,20 +12,17 @@ export const OMT_MAX = 14, SEAMARKS_MIN = 9, CONTOURS_MIN = 9;
 export const ISOBATH_MAX = OMT_MAX;
 
 // the land's elevation (SRTM); the sea's depths are GEBCO's (gebco.js). Both cut to the OSM
-// coastline (clip.js), up to these zooms of 256 px tiles. Sea 13: depth shading shows up to map
-// zoom 13, and a tile at z shows at map zoom z − 1 and is cut with the OSM coastline of that zoom;
-// capped at 12, map zoom 12 was cut with the zoom-11 coastline, where small islands do not exist
-// yet, and they vanished under the tint. Land 12: the DEM's own last zoom
+// coastline (clip.js), up to these zooms of 256 px tiles, magnified above. Sea 15: a tile at z shows at map
+// zoom z − 1 and is cut with the OSM coastline of that zoom, whose last tiles are zoom 14's (OMT_MAX). The
+// depths themselves have no more detail from DEPTH_DATA_MAX: what reads them as data (an export, a line's
+// profile) stops there. Land 12: the DEM's own last zoom
 export const DEM_TILES = `${HOSTS.terrain}/terrarium/{z}/{x}/{y}.png`;
 // its sources and their credits (Mapzen Terrain Tiles): one address, for the map's credit and an area's file
 export const DEM_CREDITS = 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md';
-export const DEM_SEA_MAX = 13, DEM_LAND_MAX = 12;
-// the depth shading hides itself from this map zoom (the style's maxzoom; its item's, the last whole
-// zoom it shows, one less): GEBCO's 460 m cells have no more detail to give
-export const DEPTH_ZMAX = 13;
-// the isobaths are traced at this zoom at most, the data's last detail (the shading's last whole zoom):
+export const DEM_SEA_MAX = OMT_MAX + 1, DEPTH_DATA_MAX = 13, DEM_LAND_MAX = 12;
+// the isobaths are traced at this zoom at most, the data's last detail:
 // a tile above it is the lines of its tile at this zoom, cut with the coastline of its own
-export const ISOBATH_TRACE = DEPTH_ZMAX - 1;
+export const ISOBATH_TRACE = DEPTH_DATA_MAX - 1;
 export const OMT_TILEJSON = `${HOSTS.openfreemap}/planet`;
 
 // Shipping density from EMODnet Human Activities (WMS, keyless, CORS), on a 1 km grid over
@@ -83,14 +80,13 @@ const FOLK = { folk5: 'folk_5_substrate_class', folk7: 'folk_7_substrate_class' 
 // none), faint (a variant drawn lighter than the item's opacity), and for kind 'classes' legend(variant):
 // the URL of its service's legend, the URLs of several, or the classes themselves
 // EMODnet's DTM 2024 as a multiscale Zarr store built by tools/emodnet.mjs and published on the
-// project's data host: the sea's depths in European seas at every zoom (gebco.js), GEBCO's beyond; its
-// source grid beside it (each cell surveyed or interpolated: the depth on a click).
+// project's data host: the sea's depths in European seas at every zoom (gebco.js), GEBCO's beyond. How
+// each depth was obtained, and whose it is, is one store's to say (ORIGIN, below).
 // EMODNET_AREA: where the page reads it, boxes [west, south, east, north] that overlap by a degree
 // where they meet (gebco.js measures how deep inside a point is in each): north of 30° N, and in the
 // Atlantic north of 27° N (the Canaries). Its grid goes on to 15° N, but there (the Red Sea, the coast
 // of West Africa) not one cell of its shelf is its own survey, and the two grids disagree most: GEBCO's
 export const EMODNET = `${HOSTS.geodata}/emodnet-2024/elevation.zarr`;
-export const EMODNET_SOURCE = `${HOSTS.geodata}/emodnet-2024/source.zarr`;
 export const EMODNET_AREA = [[-36, 30, 43, 90], [-36, 27, -5, 31]];
 // the grids the sea's depths can be read from in European seas, the first by default: EMODnet's, or
 // GEBCO's there too, as everywhere else (to compare the two: docs/depths.md). [key, label, what it is]
@@ -99,6 +95,27 @@ export const GRIDS = [['emodnet', 'EMODnet', 'EMODnet\'s grid, about 115 m'], ['
 // published on the project's data host: the sea's depths (gebco.js, clip.js); its type identifier grid beside it (tid.zarr)
 export const GEBCO = `${HOSTS.geodata}/gebco-2026/elevation.zarr`;
 export const GEBCO_TID = `${HOSTS.geodata}/gebco-2026/tid.zarr`;
+// how each of those depths was obtained, as shares of its cell (origin.js), a store beside each grid's, on its cells; a folder
+// named by its release, as every dataset's: the host's files are kept for a year, a refresh is a new folder
+const ORIGINS = `${HOSTS.geodata}/depth-origins-2026-12`;
+export const ORIGIN_EMODNET = `${ORIGINS}/emodnet-2024.zarr`, ORIGIN_GEBCO = `${ORIGINS}/gebco-2026.zarr`;
+export const ORIGIN = { emodnet: ORIGIN_EMODNET, gebco: ORIGIN_GEBCO };
+// a place counts as measured from this share of the cells round it, per cent (half)
+export const MEASURED_MIN = 50;
+// the isobaths say what was measured from this zoom: below it nearly every stretch is shorter than two dashes, and
+// Only what was measured (depthsource) says it instead. From CELLS_MIN the shading reads each grid's own cells
+export const KINDS_MIN = 6, CELLS_MIN = 9;
+// what Only what was measured draws over the depths where nobody measured: paper, a chart's blank. The land is darker while it shows
+// (LAND_BY_PAPER; a colour difference of 9 between the two, CIEDE2000): in the land's own colour an unmeasured sea read as land
+export const PAPER = '#fbf9f3', LAND_BY_PAPER = '#e6dcc4';
+// how a depth was obtained. EMODnet's store has it for each of its cells (class; 0 no depth), and whose the depth is: with GEBCOS
+// added, GEBCO's, where EMODnet has no water near
+export const MEASURED = 1, SATELLITE = 2, ESTIMATED = 3, UNSTATED = 4, GEBCOS = 4;
+export const CLASS_WORDS = [null, 'measured', 'from a satellite image', 'estimated', 'not stated'];
+// the class of GEBCO's type identifier codes: 10–15 echo sounders, lidar, soundings, 17 several of them, 48 loggers carried by diving
+// animals; 16 a depth read from a satellite image (a direct measurement to GEBCO, but a few metres at most: its own
+// class); 40–47 interpolated, or predicted from gravity; 70–72 other grids, unknown. 0 land and 127 no data: none
+export const classOfCode = (c) => (!(c > 0) || c === 127 ? 0 : (c >= 10 && c <= 15) || c === 17 || c === 48 ? MEASURED : c === 16 ? SATELLITE : c >= 40 && c <= 47 ? ESTIMATED : UNSTATED);
 // EMODnet Seabed Habitats' seagrass (2025, Europe) as vector tiles, built by tools/seagrass.mjs and
 // published on the project's data host: its WMS takes a minute or more a tile. One layer, "seagrass": meadows (polygons)
 // and survey points, each of one class (property c)
@@ -124,7 +141,8 @@ export const CABLE_COLOURS = ['#a3238e', '#d95f02', '#1b7a3d', '#c2182b', '#5b3a
 // it lists). The national imagery's coverage (ortho.js COVERAGE) is checked country by country there
 export const DATA_HOST = [
   { name: 'GEBCO depths', url: GEBCO, kind: 'zarr' }, { name: 'GEBCO depth sources', url: GEBCO_TID, kind: 'zarr' },
-  { name: 'EMODnet depths', url: EMODNET, kind: 'zarr' }, { name: 'EMODnet depth sources', url: EMODNET_SOURCE, kind: 'zarr' },
+  { name: 'EMODnet depths', url: EMODNET, kind: 'zarr' },
+  { name: 'GEBCO depth origins', url: ORIGIN_GEBCO, kind: 'zarr' }, { name: 'EMODnet depth origins', url: ORIGIN_EMODNET, kind: 'zarr' },
   { name: 'Seagrass', url: SEAGRASS, kind: 'tiles' }, { name: 'Breakwaters', url: BREAKWATERS, kind: 'tiles' },
   { name: 'Cables', url: CABLES, kind: 'tiles' },
 ];
@@ -134,16 +152,6 @@ export const SEAGRASS_CLASSES = [
   { c: 'cymodocea', label: 'Cymodocea', colour: '#8bc34a' },
   { c: 'zostera', label: 'Zostera (eelgrass)', colour: '#1f9e8f' },
   { c: 'other', label: 'Other or not named', colour: '#9aa36a' },
-];
-// where GEBCO's depths come from, by its type identifier codes (ranges [from, to], inclusive); land
-// (0) and no data (127) are not drawn. Code 16, a depth read from the water's colour in a satellite
-// image, is a direct measurement to GEBCO but sees a few metres at most: its own class, so that a
-// harbour drawn 3 m deep says why
-export const DEPTH_SOURCES = [
-  { label: 'Surveyed', ranges: [[10, 15], [17, 17]], colour: '#2f9e44', emodnet: 'surveyed' },
-  { label: 'Optical (satellite image)', ranges: [[16, 16]], colour: '#1971c2' },
-  { label: 'Estimated', ranges: [[40, 47]], colour: '#f08c00', emodnet: 'interpolated' },
-  { label: 'Other grids, unknown', ranges: [[70, 72]], colour: '#868e96' },
 ];
 // a classed layer's legend for a variant: the URL of its WMS's JSON legend, or the URLs of several
 // (legend.js wmsClasses), or its classes [{ label, colour, … }] where the service gives them as
@@ -320,7 +328,7 @@ export const drawsOf = (v) => ({ solidAndVector: ['colour', 'arrows'], vector: [
 export const CMEMS_DEPTHS = [0, 10, 20, 50, 100, 200, 500, 1000];
 // ---- menu -------------------------------------------------------------------
 // exclusive: items in the group behave as radio buttons.
-// minzoom / maxzoom: outside them the item is greyed out with a hint and draws nothing.
+// minzoom: below it the item is greyed out with a hint and draws nothing.
 // europe: its data covers European seas only (its name says so): greyed out, no legend, while the view is elsewhere (EUROPE).
 // opacity: default value of the item's slider (absent = no slider).
 // variants: alternatives inside one item; only the chosen variant's layers draw.
@@ -383,16 +391,17 @@ export const ITEMS = [
 
   // the three layers drawn from the sea's depths: the grid read in European seas is chosen once, at the
   // head of their group (GRIDS; app.js gridRow)
-  { id: 'depth', group: 'sea', label: 'Depth shading', on: true, opacity: 1, maxzoom: DEPTH_ZMAX - 1, kind: 'gebco',
+  { id: 'depth', group: 'sea', label: 'Depth shading', on: true, opacity: 1, kind: 'gebco',
     variants: { atlas: 'Darker = deeper (atlas)', nautical: 'Darker = shallower (nautical chart)' },
-    info: { src: 'GEBCO 2026 Grid (GEBCO Compilation Group); in European seas EMODnet Bathymetry\'s DTM 2024', lic: `${GEBCO_LIC} · EMODnet: CC BY 4.0`, res: 'GEBCO\'s cells are about 460 m (15 arc-seconds), worldwide; EMODnet\'s, in European seas, about 115 m. Much of the seabed is interpolated, not surveyed: a click on the water says how the depth there was obtained, and Depth sources shows it. In tidal European seas the depths are from lowest astronomical tide, as on charts. Lakes are grey: no depth data. Off above zoom 12: the data has no more detail. Not for navigation', url: 'https://www.gebco.net', more: DEPTHS_DOC } },
-  { id: 'isobaths', group: 'sea', label: 'Isobaths', on: true, opacity: 1, minzoom: 2,
-    info: { src: 'Contoured in your browser from the depth shading\'s depths: GEBCO 2026, and EMODnet 2024 in European seas (maplibre-contour)', lic: 'As GEBCO and EMODnet', res: 'At the depths nautical charts use, more of them as you zoom in: 3000 and 5000 m from zoom 2, down to 5 m from zoom 10. Indicative only: as coarse as the grid beneath (about 460 m worldwide; about 115 m in European seas), smoothed shapes, not surveyed soundings. Cut to the OSM coastline, so the lines end on the shore. Not for navigation', url: 'https://github.com/onthegomap/maplibre-contour', more: DEPTHS_DOC } },
+    info: { src: 'GEBCO 2026 Grid (GEBCO Compilation Group); in European seas EMODnet Bathymetry\'s DTM 2024', lic: `${GEBCO_LIC} · EMODnet: CC BY 4.0`, res: 'GEBCO\'s cells are about 460 m (15 arc-seconds), worldwide; EMODnet\'s, in European seas, about 115 m. Much of the seabed is interpolated, not surveyed: a click on the water says how the depth there was obtained, and Only what was measured shows it. In tidal European seas the depths are from lowest astronomical tide, as on charts. Hatched grey: no depth is known (lakes, some harbours), or the grid has land where the map has sea, as on tidal flats. Above zoom 12 the colours are magnified, not finer: one depth fills a square of about 15 px in European seas at zoom 14, of 60 elsewhere. Not for navigation', url: 'https://www.gebco.net', more: DEPTHS_DOC } },
+  { id: 'depthsource', group: 'sea', label: 'Only what was measured', opacity: 1, kind: 'origin',
+    info: { src: 'GEBCO 2026 type identifier grid (GEBCO Compilation Group); in European seas EMODnet Bathymetry\'s DTM 2024: the survey each cell names, its flag of interpolated cells and its count of values', lic: `${GEBCO_LIC} · EMODnet: CC BY 4.0`, res: 'The depths\' colours where they were measured, paper where they were not, worldwide. Measured: echo sounders, lidar, soundings. From a satellite image: read from the water\'s colour, a few metres at most, and less in turbid water, where a 10 m harbour can read 3 m. Estimated: interpolated, or predicted from satellite gravity. Not stated: taken from another grid that does not say. In European seas a cell is measured where EMODnet names a survey and has a value of it in the cell; where EMODnet took its depth from another grid, GEBCO\'s account of the place. Counted on the grids\' own cells at every zoom: a ship\'s track thinner than a pixel is drawn as faint as it is thin. A measured cell is a mean too: rocks smaller than it are not there. GEBCO\'s codes go in the GIS export', url: 'https://www.gebco.net', more: DEPTHS_DOC } },
+  { id: 'isobaths', group: 'sea', label: 'Isobaths', on: true, opacity: 1, minzoom: 2, kind: 'isobaths',
+    info: { src: 'Contoured in your browser from the depth shading\'s depths: GEBCO 2026, and EMODnet 2024 in European seas (maplibre-contour)', lic: 'As GEBCO and EMODnet', res: 'At the depths nautical charts use, more of them as you zoom in: 3000 and 5000 m from zoom 2, down to 5 m from zoom 10. An isobath is never measured itself: it is traced between depths. From zoom 6 it is solid where at least half of the cells in a square of 16 px round it were measured, broken, an approximate contour, elsewhere (depths estimated, read from a satellite image, or not stated); stretches under 24 px take their neighbours\' kind; to zoom 9, broken rings under 24 px across are left out. Solid lines too are as coarse as the grid beneath: a cell is a mean over about 460 m worldwide (about 115 m in European seas), and rocks smaller than it are not there. Cut to the OSM coastline, so the lines end on the shore. Not for navigation', url: 'https://github.com/onthegomap/maplibre-contour', more: DEPTHS_DOC } },
+  { id: 'searelief', group: 'sea', label: 'Seabed relief', on: true, opacity: 0.45,
+    info: { src: 'Shaded in your browser from the depth shading\'s depths: GEBCO 2026, and EMODnet 2024 in European seas', lic: 'As GEBCO and EMODnet', res: 'As fine as the depths beneath, worldwide. The grids\' own scars are in it: ship tracks, the edges of surveys. Above zoom 12 magnified, not finer', url: 'https://www.gebco.net', more: DEPTHS_DOC } },
   { id: 'seamarks', group: 'sea', label: 'Seamarks', minzoom: SEAMARKS_MIN, opacity: 1,
     info: { src: 'OpenSeaMap seamark overlay', lic: 'CC BY-SA 2.0 · OpenSeaMap contributors', res: 'Crowd-sourced; completeness varies. Not an official chart', url: 'https://openseamap.org' } },
-  { id: 'depthsource', group: 'sea', label: 'Depth sources', opacity: 0.6, kind: 'gebcotid', legendSub: 'where the depths come from',
-    legend: () => DEPTH_SOURCES.map(({ label, colour }) => ({ label, colour })), // GEBCO's type identifier grid, by group, and EMODnet's own account in its area (gebco.js draws it)
-    info: { src: 'GEBCO 2026 type identifier grid (GEBCO Compilation Group); in European seas EMODnet Bathymetry\'s DTM 2024, its flag of interpolated cells', lic: `${GEBCO_LIC} · EMODnet: CC BY 4.0`, res: 'How each cell\'s depth was obtained, worldwide: surveyed (echo sounders, lidar, soundings); optical (read from the water\'s colour in a satellite image: a few metres at most, and less in turbid water, where a 10 m harbour can read 3 m); estimated (interpolated, or predicted from satellite gravity); or taken from another grid, of unknown origin. In European seas, EMODnet\'s own account of each of its cells: surveyed, or interpolated (shown as estimated). The depth shading and isobaths are only as good as their source here. GEBCO\'s codes go in the GIS export', url: 'https://www.gebco.net', more: DEPTHS_DOC } },
   { id: 'substrate', group: 'sea', label: 'Seabed substrate (Europe)', europe: true, opacity: 0.8, kind: 'classes',
     variants: { folk5: 'Folk 5 classes', folk7: 'Folk 7 classes' },
     tiles: Object.fromEntries(Object.entries(FOLK).map(([v, style]) => [v, wms(GEOLOGY_WMS, 'seabed_substrate_250k', style)])), credit: '<a href="https://emodnet.ec.europa.eu/en/geology">EMODnet Geology</a>',
@@ -512,11 +521,14 @@ export const ITEMS = [
     info: { src: 'Computed in your browser (WGS 84)', lic: '—', res: 'Spacing adapts to zoom, down to 1′. With the map north-up, longitudes are labelled along the top edge and latitudes along the left', url: '' } },
 ];
 
-// Depth colour schemes ([depth m, colour] stops, shared by the depth shading and its legend). atlas: darker = deeper, as on atlases and ocean maps (default);
-// nautical: darker = shallower, as on nautical charts (IHO S-52), where shallow water is the hazard.
+// Depth colour schemes ([depth m, colour] stops, shared by the depth shading and its legend), drawn in bands: each colour from its
+// depth to the next one's, their edges on isobaths. atlas: darker = deeper, as on atlases and ocean maps (default); each step is as
+// large to the eye as the next, from the shallows on. nautical: darker = shallower, as on nautical charts (IHO S-52), where
+// shallow water is the hazard. No green in either: on charts it is the ground that dries.
 export const DEPTH_SCHEMES = {
-  atlas: [[0, '#dceefa'], [5, '#cfe6f7'], [20, '#bcdbf2'], [50, '#a5cdec'], [200, '#86b9e2'], [2000, '#5189c4'], [6000, '#335f97']],
-  nautical: [[0, '#97c1e2'], [5, '#a3c9e6'], [20, '#b6d5ec'], [50, '#c9e0f1'], [200, '#dbeaf5'], [2000, '#ecf4fa']],
+  atlas: [[0, '#eefaff'], [5, '#dff1fa'], [10, '#d0e8f5'], [20, '#c1dff1'], [50, '#b2d5eb'], [100, '#a1c9e4'], [200, '#8db9d9'], [500, '#78a7cd'],
+    [1000, '#6395bf'], [2000, '#4e82b1'], [4000, '#3e6e9d'], [6000, '#2f5a8a']],
+  nautical: [[0, '#3f9fdc'], [2, '#63b7ec'], [5, '#86caf3'], [10, '#a9daf8'], [20, '#c6e7fb'], [50, '#def1fc'], [200, '#e9f5fd'], [2000, '#eef8fe']],
 };
 // Isobaths, in one table: the depths nautical charts draw contours at (INT 1), each from the map
 // zoom it first shows at. Zooming in adds lines and never takes one away; shallow water first, where
@@ -543,7 +555,15 @@ export const ISOBATH_STEPS = Object.fromEntries(ISOBATH_ZOOMS.map(([z, ds]) => [
 // every depth an isobath is drawn at, at some zoom
 export const DEPTH_LEVELS = ISOBATHS.map(([d]) => d);
 
-// water without depth data (lakes above sea level): never white, which reads as deep
-export const NO_DEPTH = '#dde3e7';
-// value the sea tiles carry for water without a depth source (clip.js); depthRamp paints it grey
-export const NO_DEPTH_M = 9000;
+// the isobath of a depth is traced this much deeper (metres), and the bands of colour change there too (style.js depthRamp): GEBCO is
+// in whole metres, so on a flat shelf whole groups of cells read exactly −20, and a 20 m line at 20.0 traced their edges
+// cell by cell; a whole metre stands for ±0.5 m, and with the half added no flat lies on a line, which crosses the
+// slope between values instead: the shallow side a line encloses is never smaller
+export const EDGE_M = 0.5;
+// water whose depth nobody gives (lakes; sea the grids call land: it dries, or they do not know): never white, which reads as
+// deep, nor the shallowest class; grey with a hatch, since the grey alone is the colour of 10 to 50 m to a red-green
+// colour-blind reader. [the ground, the hatch]
+export const NO_DEPTH = '#e5e9ec', NO_DEPTH_HATCH = '#bcc6ce', NO_DEPTH_WORDS = 'dries, or depth not known';
+// value the sea tiles carry there (clip.js), and on the hatch's lines; depthRamp paints them. Just above the
+// surface: between it and the sea's depths beside it the colours pass from the shallowest to grey with no gap
+export const NO_DEPTH_M = 10, NO_DEPTH_HATCH_M = 16;

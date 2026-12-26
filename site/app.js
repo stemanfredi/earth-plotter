@@ -1,7 +1,7 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs';
 import mlcontour from './vendor/maplibre-contour.mjs';
-import { GROUPS, ITEMS, isBase, EOX_YEARS, eoxKey, GIBS, DEM_TILES, DEM_SEA_MAX, DEPTH_ZMAX, DEPTH_SOURCES, DEM_LAND_MAX, OMT_TILEJSON, DEPTH_SCHEMES, NO_DEPTH, DENSITY, gibsTiles, gibsDomainUrl, domainEnd, densityTiles, CMEMS, CMEMS_DEPTHS, CLASS_LABELS, EMODNET_AREA, EUROPE, GRIDS, SEAGRASS, BREAKWATERS, CABLES } from './catalog.js';
-import { buildStyle, depthRamp, OPACITY_PROP, SEA_PICTURES, LOCATION_LAYERS, INK, ATTR_EMODNET, SEA_SOURCES, cableWidth, CABLE_CASING_PX } from './style.js';
+import { GROUPS, ITEMS, isBase, EOX_YEARS, eoxKey, GIBS, DEM_TILES, DEM_SEA_MAX, DEPTH_DATA_MAX, DEM_LAND_MAX, OMT_TILEJSON, DEPTH_SCHEMES, CLASS_WORDS, UNSTATED, KINDS_MIN, PAPER, LAND_BY_PAPER, NO_DEPTH, NO_DEPTH_HATCH, NO_DEPTH_WORDS, DENSITY, gibsTiles, gibsDomainUrl, domainEnd, densityTiles, CMEMS, CMEMS_DEPTHS, CLASS_LABELS, EMODNET_AREA, EUROPE, GRIDS, SEAGRASS, BREAKWATERS, CABLES } from './catalog.js';
+import { buildStyle, depthRamp, OPACITY_PROP, SEA_PICTURES, LOCATION_LAYERS, INK, ATTR_EMODNET, SEA_SOURCES, ISOBATH_DASH, coastWidth, FILL_EDGE_PX, cableWidth, CABLE_CASING_PX } from './style.js';
 import { cmemsTile, partTimes, partLevels, domainOf, cmemsLegend, partIn } from './cmems.js';
 import { workerClipper } from './clip.js';
 import { drawRamp, drawColormap, drawClasses, wmsClasses } from './legend.js';
@@ -28,7 +28,7 @@ import { search } from './search.js';
 import { gisExport } from './gis.js';
 import { chartCanvas, chartPng } from './png.js';
 import { cmemsValues, emodnetValues, gebcoValues } from './values.js';
-import { tidTile, tidAt, emodnetAt } from './gebco.js';
+import { classAt } from './origin.js';
 import { offlineDialog, KEPT_SOURCES, noConnection, onConnection, glyphsAsked } from './offline.js';
 import { icon, UI_ICON } from './icons.js';
 import { byId, DATA, variantsOf, entryOf, ENTRIES, hour, defaultsOf, initialState, readAddress, viewToAddress, hashOf, KNOWN } from './address.js';
@@ -86,18 +86,18 @@ const seaClips = { emodnet: workerClipper({ mode: 'sea', omtTileJson: OMT_TILEJS
 const seaGrid = () => state.grid;
 const seaOf = (url) => seaClips[/^[\w-]+:\/\/(\w+)\//.exec(url)[1]];
 const seaClip = { metres: (...zxy) => seaClips[seaGrid()].metres(...zxy) }; // the grid chosen now: a depth asked for, an export
-const seaUrls = () => ({ 'dem-sea': `clip-sea://${seaGrid()}/{z}/{x}/{y}`, isobaths: `isobath://${seaGrid()}/{z}/{x}/{y}`, 'gebco-tid': `gebco-tid://${seaGrid()}/{z}/{x}/{y}` });
+const seaUrls = () => Object.fromEntries([['dem-sea', 'clip-sea'], ['relief-sea', 'relief-sea'], ['depth-paper', 'depth-paper'], ['isobaths', 'isobath']].map(([source, protocol]) => [source, `${protocol}://${seaGrid()}/{z}/{x}/{y}`]));
 const landClip = workerClipper({ template: DEM_TILES, mode: 'land', omtTileJson: OMT_TILEJSON });
 for (const [dem, clip] of [[landDem, landClip]]) { // the land contours; the isobaths are the sea clipper's own tiles (isobath://)
   dem.manager.getTile = clip.getTile;
   dem.manager.decodeImage = clip.decodeImage;
   dem.setupMaplibre(maplibregl); // registers the contour protocol
 }
-maplibregl.addProtocol('clip-sea', (params, ac) => seaOf(params.url).protocol(params, ac));
+for (const [protocol, op] of [['clip-sea', 'protocol'], ['relief-sea', 'relief'], ['depth-paper', 'paper'], ['isobath', 'isobaths']]) {
+  maplibregl.addProtocol(protocol, (params, ac) => seaOf(params.url)[op](params, ac));
+}
 maplibregl.addProtocol('clip-land', landClip.protocol);
-maplibregl.addProtocol('isobath', (params, ac) => seaOf(params.url).isobaths(params, ac));
 maplibregl.addProtocol('cmems', cmemsTile);
-maplibregl.addProtocol('gebco-tid', tidTile);
 maplibregl.addProtocol('ortho', orthoTile);
 maplibregl.addProtocol('image', imageTile); // the user's images, from this browser (draw/imagepanel.js)
 // Tiles of our own data host that exist only where there is something (the seagrass's, tools/seagrass.mjs;
@@ -119,10 +119,8 @@ indexedTiles('breakwaters', BREAKWATERS);
 indexedTiles('worldcables', CABLES);
 const contourOpts = { contourLayer: 'contours', elevationKey: 'ele', levelKey: 'level', extent: 4096, buffer: 1 };
 const style = buildStyle({
-  seaDemUrl: seaUrls()['dem-sea'],
+  seaUrls: seaUrls(),
   landDemUrl: 'clip-land://{z}/{x}/{y}',
-  isobathUrl: seaUrls().isobaths,
-  tidUrl: seaUrls()['gebco-tid'],
   // zoom → [interval] in metres
   contourUrl: landDem.contourProtocolUrl({ ...contourOpts, thresholds: { 9: [100, 500], 11: [50, 250], 12: [20, 100] } }),
   date: gibsDay,
@@ -319,35 +317,46 @@ function setOn(id, on) {
   refresh(id);
   if (it.group === 'base') { for (const k of baseDependent) applyItem(k); renderLegends(); }
   if (id === 'graticule') updateGraticule();
-  if (id === 'depth') shoreFill();
+  if (id === 'depth' || id === 'depthsource') shoreFill();
   if (id === 'worldcables' && !on && pickedCable !== null) depthPopup.remove(); // the cable it names no longer drawn
   labelPaint(); // the isobaths' colour follows what is under them
   renderMenu();
   writeHash();
 }
 // Under depth shading the water fill takes the shallowest band's colour: the tint stops a
-// fraction of a pixel short of the shore (clip.js), and that sliver must not read as white.
+// fraction of a pixel short of the shore (clip.js), and that sliver must not read as white; under Only
+// what was measured, the paper's. Lakes and other inland water: grey, as their tint (no depth). But only once every depth in view
+// has come: until then, and where one failed, the sea is grey too, or an ocean waited for reads as 0 to 2 m
+let depthsIn = false, depthsLate = 0, depthSeen = false; // depthSeen: a depth tile has come at all. A source that has asked for nothing yet calls itself loaded too
 function shoreFill() {
-  map.setPaintProperty('water', 'fill-color', state.on.has('depth') ? ['step', ['zoom'], depthStops()[0][1], DEPTH_ZMAX, '#ffffff'] : '#ffffff'); // the shading hidden: white
+  const measured = state.on.has('depthsource'), sliver = ['match', ['get', 'class'], ['ocean', 'dock'], !depthsIn ? NO_DEPTH : measured ? PAPER : depthStops()[0][1], NO_DEPTH];
+  map.setPaintProperty('water', 'fill-color', state.on.has('depth') ? sliver : '#ffffff'); // the shading hidden: white
+  map.setPaintProperty('bg', 'background-color', measured ? LAND_BY_PAPER : chartLand); // paper beside land of its own colour reads as land
 }
+const chartLand = style.layers.find((l) => l.id === 'bg').paint['background-color'];
+// asked at every tile of the depths that comes, fails or is asked for: in at once; no longer in after a moment, so that a short pan does not blink
+function depthsCame() {
+  const all = () => depthSeen && map.isSourceLoaded('dem-sea') && !health['dem-sea'], set = (v) => { depthsLate = 0; if (depthsIn !== v) { depthsIn = v; shoreFill(); } };
+  if (all()) { clearTimeout(depthsLate); set(true); } else if (depthsIn && !depthsLate) depthsLate = setTimeout(() => set(all()), 400);
+}
+for (const type of ['sourcedata', 'sourcedataloading']) map.on(type, (e) => { if (e.sourceId !== 'dem-sea') return; depthSeen ||= e.tile?.state === 'loaded'; if (ready) depthsCame(); });
 // the depth colour scheme is the Depth shading item's variant
 const depthStops = () => DEPTH_SCHEMES[state.variant.depth];
-// Isobaths and their labels in what reads on what is under them (contrast 3:1 at least, measured
-// against each scheme's colour at each depth): the topmost picture decides.
-//   a colour picture (Ocean data, densities, depth sources): dark ink, the one colour that
+const depthPaint = () => depthRamp(depthStops());
+// Isobaths and their labels in what reads on what is under them: the topmost picture decides.
+//   a colour picture (Ocean data, densities, Only what was measured): dark ink, the one colour that
 //     reads across their scales, which run from dark blue to yellow and red
 //   satellite: light, on a dark halo
-//   atlas shading: navy over its pale blues down to 1500 m, white over its dark blues from 2000 m
-//   nautical shading, all pale: a darker blue than on white
-//   white water, and the shading's scheme above its zoom (it hides itself there): the style's blue
-const LIGHT_HALO = 'rgba(255,255,255,0.9)', DARK_HALO = 'rgba(8,16,24,0.85)';
-const ATLAS_SPLIT_M = 2000;
-const byDepth = (shallow, deep, at = ATLAS_SPLIT_M) => ['step', ['abs', ['get', 'ele']], shallow, at, deep];
+//   atlas shading: a quiet blue-grey over its blues, darker from 200 m, white from 2000 m
+//   nautical shading, all pale in the deep: the quiet blue-grey
+//   white water: the style's blue
+const LIGHT_HALO = 'rgba(255,255,255,0.9)', SOFT_HALO = 'rgba(255,255,255,0.55)', DARK_HALO = 'rgba(8,16,24,0.85)';
+const byDepth = (shallow, ...steps) => ['step', ['abs', ['get', 'ele']], shallow, ...steps]; // from each depth its own
 const ISOBATH_INK = {
   picture: { line: 'rgba(43,58,70,0.7)', text: INK, halo: LIGHT_HALO },
   sat: { line: '#bfe0ff', text: '#cfe6ff', halo: DARK_HALO },
-  atlas: { line: byDepth('#22436a', '#ffffff'), text: byDepth('#22436a', '#ffffff'), halo: byDepth(LIGHT_HALO, 'rgba(20,45,80,0.85)') },
-  nautical: { line: '#3d6a91', text: '#3d6a91', halo: LIGHT_HALO },
+  atlas: { line: byDepth('#41637c', 200, '#234762', 2000, '#eef6fc'), text: byDepth('#223f58', 200, '#14304a', 2000, '#ffffff'), halo: byDepth(SOFT_HALO, 2000, 'rgba(20,45,80,0.7)') },
+  nautical: { line: '#5f7f99', text: '#3f5d78', halo: SOFT_HALO },
 };
 const PICTURES = new Set(SEA_PICTURES); // drawn above the depths' layers (style.js)
 const isPicture = (id) => state.on.has(id) && (PICTURES.has(id) || (byId[id].group === 'data' && drawnAs(id) !== 'arrows'));
@@ -355,13 +364,11 @@ function isobathInk() {
   if (ITEMS.some((it) => isPicture(it.id))) return ISOBATH_INK.picture;
   if (state.on.has('depthsource')) return ISOBATH_INK.picture;
   if (state.on.has('sat')) return ISOBATH_INK.sat;
-  const plain = { line: chartLineColour[LINE_IDS[0]], text: chartLabelPaint[LABEL_IDS[0]]['text-color'], halo: LIGHT_HALO };
-  if (!state.on.has('depth')) return plain;
-  const shaded = ISOBATH_INK[state.variant.depth];
-  return Object.fromEntries(Object.entries(plain).map(([k, v]) => [k, ['step', ['zoom'], shaded[k], DEPTH_ZMAX, v]]));
+  if (state.on.has('depth')) return ISOBATH_INK[state.variant.depth];
+  return { line: chartLineColour[LINE_IDS[0]], text: chartLabelPaint[LABEL_IDS[0]]['text-color'], halo: LIGHT_HALO }; // on white
 }
 function depthColours() {
-  map.setPaintProperty('depth', 'color-relief-color', depthRamp(depthStops()));
+  for (const id of ['depth', 'depthsource-depth']) map.setPaintProperty(id, 'color-relief-color', depthPaint());
   labelPaint();
   shoreFill();
   renderLegends();
@@ -382,6 +389,8 @@ function labelPaint() {
     map.setPaintProperty(id, 'text-halo-color', sat ? DARK_HALO : p['text-halo-color']);
     map.setPaintProperty(id, 'text-halo-width', sat ? 1.4 : p['text-halo-width']);
   }
+  map.setPaintProperty('coastline', 'line-color', sat ? INK : chartCoastColour);
+  map.setPaintProperty('coastline', 'line-width', coastWidth(sat ? 0 : FILL_EDGE_PX)); // over Satellite both its halves are seen
   const ink = isobathInk();
   for (const id of LABEL_IDS) {
     map.setPaintProperty(id, 'text-color', ink.text);
@@ -390,7 +399,8 @@ function labelPaint() {
   }
   for (const id of LINE_IDS) map.setPaintProperty(id, 'line-color', ink.line);
 }
-const LINE_IDS = style.layers.filter((l) => /^isobaths(-\d+)?$/.test(l.id) && l.type === 'line').map((l) => l.id);
+const LINE_IDS = style.layers.filter((l) => l.metadata?.item === 'isobaths' && l.type === 'line').map((l) => l.id);
+const chartCoastColour = style.layers.find((l) => l.id === 'coastline').paint['line-color'];
 const chartLineColour = Object.fromEntries(LINE_IDS.map((id) => [id, style.layers.find((l) => l.id === id).paint['line-color']]));
 // ---- layers from a data service, by kind (catalog.js item.kind) ------------------------------
 // A kind points its item's source at the map's state and says what of that state the item uses;
@@ -461,6 +471,16 @@ function depthGrids() {
   return EMODNET_AREA.some(([bw, bs, be, bn]) => w >= bw && e <= be && s >= bs && n <= bn) ? 'EMODnet 2024' : 'GEBCO 2026 · EMODnet 2024';
 }
 
+const shares = lru(4); // a view → promise of its shares (KINDS.origin)
+// whether how the depths were measured could not be read (clip.js isobaths: −1), looked at whenever the map is still: the
+// legend says so, and it is asked again after a while, since those tiles did not fail
+let unread = false, readAgain = 0;
+map.on('idle', () => {
+  depthsCame();
+  const now = state.on.has('isobaths') && map.getZoom() >= KINDS_MIN && map.querySourceFeatures('isobaths', { sourceLayer: 'contours', filter: ['==', ['get', 'measured'], -1] }).length > 0;
+  if (now && !noConnection()) readAgain ||= setTimeout(() => { readAgain = 0; map.refreshTiles('isobaths'); }, 15000 * (1 + Math.random()));
+  if (now !== unread) { unread = now; renderLegends(); }
+});
 const KINDS = {
   // Satellite: EOX's yearly mosaics, or Esri's imagery with the visitor's key, its panel under the
   // choice (esri.js); EOX's newest drawn until a key is accepted
@@ -471,17 +491,40 @@ const KINDS = {
   },
   // GEBCO's depths, drawn by the depth shading (clip.js); its values from its Zarr store
   gebco: {
-    // the depth shading's legend: while the chart is under it, zoomed out (where the shading is)
-    legend: () => (state.on.has('chart') && map.getZoom() < DEPTH_ZMAX ? { key: `${state.variant.depth}|${depthGrids()}`,
-      paint: (el) => drawRamp(el, 'Depth shading', `m · ${depthGrids()}`, depthStops(), 'metres', { colour: NO_DEPTH, label: 'lakes: no depth · lagoons: shown as 0–5 m' }) } : null),
+    // the depth shading's legend: while the chart is under it
+    legend: () => (state.on.has('chart') ? { key: `${state.variant.depth}|${depthGrids()}`,
+      paint: (el) => drawRamp(el, 'Depth shading', `m · ${depthGrids()}`, depthStops(), 'metres', { colour: NO_DEPTH, hatch: NO_DEPTH_HATCH, label: NO_DEPTH_WORDS }, true) } : null),
     // the grids it draws: GEBCO's cells, and the depths as drawn in European seas (the page's store of
     // EMODnet's grid) where the view meets its area and its grid is the one read there; each left out on its own
     values: (it, box) => [gebcoValues(box), ...(it.at.grid !== 'gebco' && EMODNET_AREA.some((a) => meets(box, a)) ? [emodnetValues(box)] : [])],
   },
-  // where GEBCO's depths come from (its type identifier grid, drawn by gebco.js): a classed layer,
-  // its codes in the GIS export
-  gebcotid: {
-    legend: (id) => KINDS.classes.legend(id),
+  // the isobaths: what their two kinds of line say, from the zoom they say it. A line is never measured, the depths it is traced on
+  // are or are not: the broken one is what charts call an approximate contour
+  isobaths: {
+    legend() {
+      if (map.getZoom() < KINDS_MIN) return null;
+      const ink = isobathInk(), first = (c) => (typeof c === 'string' ? c : first(c[2])); // an ink that changes with the zoom or the depth: the shallows'
+      const sample = { line: true, colour: first(ink.line), width: 1, ...(ink === ISOBATH_INK.sat && { casing: '#3a4c5c' }) }; // Satellite's light ink, on the dark it is drawn over
+      const rows = [{ label: 'on measured depths', ...sample }, { label: 'approximate', ...sample, dash: ISOBATH_DASH.map((d) => d * 0.8) }]; // (the lines are about 0.8 px wide)
+      const foot = unread ? 'How the depths were obtained: not read here' : '';
+      return { key: JSON.stringify([rows, foot]), paint: (el) => drawClasses(el, 'Isobaths', '', rows, foot) };
+    },
+  },
+  // how the depths were obtained: colour where measured, paper where not (clip.js paper), and how much of the
+  // sea in view is which (origin.js viewShares, counted in the worker), of the paper by kind in words: it has one look; GEBCO's codes in the GIS export
+  origin: {
+    legend: () => {
+      const box = viewBox(), z = map.getZoom(), colour = depthStops().find(([d]) => d >= 200)[1];
+      const view = [seaGrid(), z.toFixed(1), ...box.map((v) => v.toFixed(3))].join('|');
+      return { key: `${state.variant.depth}|${view}`, ready: shares(view, () => seaClips[seaGrid()].shares(box, z)).catch(() => null), // not to be read (an offline area): the legend says so
+        paint(el, of) {
+          if (!of?.length) return drawClasses(el, 'Depths', of ? 'no sea in view' : 'how measured: not read here', [{ label: 'measured', colour }, { label: 'not measured', colour: PAPER }]);
+          const [measured, ...others] = [...of].map(Math.round), not = 100 - measured, kinds = others.map((v, k) => [['estimated', 'satellite image', 'not stated'][k], v]);
+          kinds.reduce((a, b) => (b[1] > a[1] ? b : a))[1] += not - others.reduce((a, b) => a + b, 0); // whole per cents that add up
+          return drawClasses(el, 'Depths', 'share of the sea in view', [{ label: `measured ${measured} %`, colour }, { label: `not measured ${not} %`, colour: PAPER }],
+            kinds.filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v} %`).join(', '));
+        } };
+    },
     values: (it, box) => gebcoValues(box, 'tid'),
   },
   // a classed layer its service draws (seabed substrate): its legend, the service's classes and colours
@@ -693,19 +736,43 @@ function updateGraticule() {
 // ---- source status: errors per menu item -----------------------------------
 const itemsOfSource = {};
 for (const l of style.layers) if (l.metadata?.item && l.source) (itemsOfSource[l.source] ||= new Set()).add(l.metadata.item);
-const health = {}; // source → {err, ok, msg}
+const health = {}; // source → {tiles: those that failed (MapLibre's Tile), msg, tries, timer; err: the source itself failed}
+const stillFailed = (s) => { for (const t of s.tiles) if (t.state !== 'errored' || !t.uses) s.tiles.delete(t); return s.tiles.size; }; // come since, or out of view: forgotten
 map.on('error', (e) => {
   const src = e.sourceId || e.source?.id;
   if (!src || !itemsOfSource[src]) return console.warn(e.error || e);
-  const s = (health[src] ||= { err: 0, ok: 0 });
-  s.err++;
+  const s = (health[src] ||= { tiles: new Set(), tries: 0, timer: 0, err: false });
+  if (e.tile) s.tiles.add(e.tile); else s.err = true;
+  if (e.tile && typeof e.tile.uses !== 'number') console.error('MapLibre: Tile.uses missing; a failed tile is not told from one out of view'); // private: an upgrade may rename it
   s.msg = (e.error?.message || 'request failed').replace(/\?\S*/g, ''); // an address's query cut: Esri's carries the visitor's key
+  if (!s.timer) askAgain(src, s);
   renderStatus();
 });
+// MapLibre never asks again for a tile that failed while it stays in view (a pan does not either): asked
+// again here after 5 s, 10, 20… up to a minute, spread at random so that many pages refused together do
+// not come back together; the first after more than the data host's 10 s block would have been over
+function askAgain(src, s) {
+  s.timer = setTimeout(() => {
+    s.timer = 0;
+    if (!stillFailed(s) && !s.err) { delete health[src]; renderStatus(); return; }
+    s.tries++;
+    if (!noConnection() && s.err) { const u = map.getSource(src).url; delete health[src]; if (u) map.getSource(src).setUrl(u); return; } // the source's own description (OpenFreeMap's TileJSON)
+    if (!noConnection()) {
+      const failed = [...s.tiles];
+      map.refreshTiles(src, failed.map((t) => t.tileID.canonical));
+      // MapLibre calls a tile asked for again "expired", to be drawn meanwhile as it was: a picture that never
+      // came has nothing to draw, and drawing it threw at every frame until it did
+      if (map.getSource(src).type === 'raster') for (const t of failed) if (!t.texture) t.state = 'loading';
+    }
+    askAgain(src, s);
+  }, Math.min(60, 5 * 2 ** s.tries) * 1000 * (1 + Math.random()));
+}
 map.on('data', (e) => {
-  if (e.dataType === 'source' && e.tile && health[e.sourceId]) { health[e.sourceId].ok++; renderStatus(); }
+  const s = e.dataType === 'source' && e.tile && health[e.sourceId];
+  if (!s) return;
+  if (!stillFailed(s) && !s.err) { clearTimeout(s.timer); delete health[e.sourceId]; }
+  renderStatus();
 });
-map.on('movestart', () => { for (const k in health) delete health[k]; renderStatus(); });
 // the connection gone (or never there): said once, beyond a saved area the map is blank
 let wasOff = false;
 const connection = () => {
@@ -719,8 +786,8 @@ function itemStatus(id) {
     if (l.metadata.variant && l.metadata.variant !== drawnVariant(id)) continue;
     const s = health[l.source];
     // without a connection: the layers saved areas keep fail only beyond them; the others say why
-    if (s?.err && noConnection()) { if (KEPT_SOURCES.has(l.source)) continue; return { cls: 'error', msg: 'No connection: not kept in offline areas' }; }
-    if (s?.err) return { cls: s.ok ? 'partial' : 'error', msg: s.ok ? `some tiles failed: ${s.msg}` : `not loading: ${s.msg}` };
+    if (s && noConnection()) { if (KEPT_SOURCES.has(l.source)) continue; return { cls: 'error', msg: 'No connection: not kept in offline areas' }; }
+    if (s) return { cls: s.err ? 'error' : 'partial', msg: s.err ? `not loading: ${s.msg}` : `some tiles failed, asked again by themselves: ${s.msg}` };
   }
   return null;
 }
@@ -784,7 +851,7 @@ function infoBlock(it) {
   const slider = it.opacity != null ? h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: state.opacity[it.id],
     oninput: (e) => { state.opacity[it.id] = +e.target.value; for (const o of sliders[it.id]) o.value = e.target.value; applyItem(it.id); writeHash(); } }) : null;
   if (slider) (sliders[it.id] ||= []).push(slider);
-  const opacity = slider ? h('label', { class: 'opacity' }, h('span', {}, it.id === 'relief' ? 'Strength' : 'Opacity'), slider) : null;
+  const opacity = slider ? h('label', { class: 'opacity' }, h('span', {}, /relief$/.test(it.id) ? 'Strength' : 'Opacity'), slider) : null;
   const text = h('div', {});
   const fill = () => {
     const info = it.infoOf?.(drawnVariant(it.id)) ?? it.info;
@@ -916,13 +983,12 @@ function renderMenu() {
 const onlyOver = (it) => { const ls = layersOf[it.id] || [], base = ls.length && ls.every((l) => l.metadata.base) ? ls[0].metadata.base : null; return base && !state.on.has(base) ? base : null; };
 function notDrawn(it, z = map.getZoom()) {
   if (it.minzoom && z < it.minzoom) return `zoom ${it.minzoom}+`;
-  if (it.maxzoom && z >= it.maxzoom + 1) return `zoom ≤ ${it.maxzoom}`;
   if (onlyOver(it)) return `${byId[onlyOver(it)].label.toLowerCase()} only`;
   return it.europe && !meets(viewBox(), EUROPE);
 }
 // after a move (a zoom, a pan; the depth shading's legend says the grids in view): each row's hint, there before the layer is switched on; a layer on
-// that draws nothing greyed out; each group's count of the layers on that draw; the legends (the
-// depth shading's goes above zoom 12, a Europe-only layer's outside Europe)
+// that draws nothing greyed out; each group's count of the layers on that draw; the legends (a
+// Europe-only layer's goes outside Europe)
 function renderZoom() {
   const z = map.getZoom();
   for (const it of ITEMS) {
@@ -998,7 +1064,14 @@ function renderStatus() {
   };
   for (const it of ITEMS) if (rows[it.id]) mark(rows[it.id].row, state.on.has(it.id) ? itemStatus(it.id) : null);
   for (const slot in picks) mark(picks[slot].closest('li'), state[slot] ? itemStatus(entryOf(state[slot]).id) : null);
+  // said over the map too: the panel is closed on a phone, and a sea without its depths reads as shallow
+  const again = noConnection() ? 'no connection' : 'asked again by itself';
+  const down = health.omt ? `The base map is not loading (OpenFreeMap): ${again}` : health['dem-sea'] ? `Part of the depths is missing (grey sea): ${again}` : '';
+  if (troubleEl.textContent !== down) troubleEl.textContent = down;
+  troubleEl.hidden = !down;
+  if (ready) depthsCame();
 }
+const troubleEl = $('#trouble');
 
 // ---- the distance units for the whole app ----------------------------------------------------
 // the units the drawing's lengths and values, its labels and the exports use: a click on the scale
@@ -1160,22 +1233,23 @@ const profiledOf = Object.fromEntries(Object.keys(seaClips).map((grid) => [grid,
 const profiled = { peek: (key) => profiledOf[seaGrid()].peek(key) }; // the chosen grid's, for the export
 // one with places that could not be read (tiles that failed) is shown, not kept: read again at the next ask, and not the export's
 const profileFor = (trace) => {
-  const kept = profiledOf[seaGrid()], key = JSON.stringify(trace.coords), p = kept(key, () => profileOf(trace, elevationAt, Math.max(DEM_SEA_MAX, DEM_LAND_MAX)));
+  const kept = profiledOf[seaGrid()], key = JSON.stringify(trace.coords), p = kept(key, () => profileOf(trace, elevationAt, Math.max(DEPTH_DATA_MAX, DEM_LAND_MAX)));
   p.then((prof) => { if (prof.unread && kept.peek(key) === p) kept.drop(key); }, () => {});
   return p;
 };
 // What a clipper's tiles say at p ([lng, lat]), read at zoom z (at most its last, maxZoom): metres;
-// NaN where its shading shows nothing of its own. Many places of few tiles: each tile read once.
-function metresOf(clip, maxZoom) {
+// NaN where its shading shows nothing of its own; what 'shown', as the shading draws them. Many places of few tiles: each tile read once.
+function metresOf(clip, maxZoom, what = 'metres') {
   const tiles = lru(16); // a profile reads along its line: few tiles at a time (the worker keeps its own)
   return async ([lng, lat], zoom) => {
     const z = Math.min(zoom, maxZoom), { x: X, y: Y } = tileXY(lng, lat, z), tx = Math.floor(X), ty = Math.floor(Y);
-    const m = await tiles(`${z}/${tx}/${ty}`, () => clip.metres(z, tx, ty));
+    const m = await tiles(`${z}/${tx}/${ty}`, () => clip[what](z, tx, ty));
     return m[Math.floor((Y % 1) * TILE) * TILE + Math.floor((X % 1) * TILE)];
   };
 }
-// the depth as the depth shading has it: negative below the sea surface; NaN on land, lakes, no data
-const depthAts = Object.fromEntries(Object.entries(seaClips).map(([grid, clip]) => [grid, metresOf(clip, DEM_SEA_MAX)])), depthAt = (p, z) => depthAts[seaGrid()](p, z);
+// the depth as the depth shading has it: negative below the sea surface; NaN on land, lakes, no data (shownAt: its own pixel; depthAt: at the detail asked for)
+const seaAt = (what) => { const of = Object.fromEntries(Object.entries(seaClips).map(([grid, clip]) => [grid, metresOf(clip, DEM_SEA_MAX, what)])); return (p, z) => of[seaGrid()](p, z); };
+const depthAt = seaAt('metres'), shownAt = seaAt('shown');
 // the land's height as the relief shading has it (lakes their surface); NaN at sea
 const heightAt = metresOf(landClip, DEM_LAND_MAX);
 // the elevation at p: the sea's depth, else the land's height; a place fails (a gap in the profile,
@@ -1187,7 +1261,7 @@ const elevationAt = async (p, z) => {
   if (!Number.isFinite(height) && d === undefined) throw new Error('the depth could not be read');
   return height;
 };
-// ---- a click on the map: the world's cables under it, else the sea's depth there ----------------------
+// ---- a click on the map: the world's cables under it, else what is known of the depth there ------------
 // free for it: no tool on, nothing being placed or attached
 const clickFree = () => !(drawing.tool || drawing.picking || drawing.repointing || drawing.suspended);
 const depthClicks = () => clickFree() && (state.on.has('depth') || state.on.has('isobaths'));
@@ -1224,25 +1298,24 @@ map.on('click', async (e) => {
   if (!depthClicks()) return;
   const { lng, lat } = e.lngLat, z = Math.min(DEM_SEA_MAX, Math.floor(map.getZoom()) + 1); // 256 px DEM tiles at z show at map zoom z − 1
   box.setAttribute('aria-busy', 'true'); // the depth being looked up (said done before its popup, if any)
-  // the grid it comes from: EMODnet's where its cell here is its own (gebco.js), surveyed or interpolated; else GEBCO's
-  // with its source. Asked with the depth, said after it: the depth shown as soon as it is read. What
-  // EMODnet's cell is, not to be read (an offline area keeps the depths alone): no grid named, rather than the wrong one
+  // whose depth it is and how it was obtained (origin.js), by its publisher's own cell. Asked with the depth, said after it: the
+  // depth shown as soon as it is read. Not to be read (an offline area saved before the page read it): no grid named, rather than the wrong one
   const lon = norm180(lng), still = () => asked === depthAsked && depthClicks(); // no other click since, no tool or layer switched meanwhile
-  const said = Promise.all([tidAt(lon, lat).catch(() => null), seaGrid() === 'gebco' ? 3 : emodnetAt(lon, lat).catch(() => null)]);
-  const v = await depthAt([lon, lat], z).catch(() => null);
+  const said = classAt(lon, lat, seaGrid()).catch(() => null);
+  const v = await shownAt([lon, lat], z).catch(() => null);
   const done = () => { if (asked === depthAsked) box.removeAttribute('aria-busy'); };
   if (!still() || !Number.isFinite(v)) done();
   if (!still()) return;
   if (v === null) { open(h('b', {}, 'Depth not available'), h('small', {}, 'the depths could not be read')); return; }
-  if (!Number.isFinite(v)) { depthPopup.remove(); return; } // land, a lake, inland water: no depth here
-  // −1: shallower than 1 m, or sea the data calls dry (clip.js)
+  if (v === Infinity) { open(h('b', {}, 'Depth not known'), h('span', { class: 'at' }, fmtPos(lat, lng))); return; } // hatched: a lake, a harbour, a flat that dries
+  if (!Number.isFinite(v)) { depthPopup.remove(); return; } // land
+  // −1: a metre or less (clip.js)
   const depth = fmtDepth(v).replace(/^u/, 'U'), from = h('small', {});
   open(h('b', {}, depth), h('span', { class: 'at' }, fmtPos(lat, lng)), from);
-  const [code, emodnet] = await said;
+  const origin = await said;
   done();
-  if (!still()) return;
-  const source = DEPTH_SOURCES.find(({ ranges }) => ranges.some(([a, b]) => code >= a && code <= b));
-  from.textContent = emodnet === null ? '' : emodnet === 3 ? ['GEBCO 2026', source?.label.toLowerCase()].filter(Boolean).join(' · ') : `EMODnet 2024 · ${['none here: from the water beside it', 'surveyed', 'interpolated: no soundings here'][emodnet]}`;
+  if (!still() || !origin) return;
+  from.textContent = `${{ emodnet: 'EMODnet 2024', gebco: 'GEBCO 2026' }[origin.by]} · ${origin.cls ? (origin.cls === UNSTATED ? 'origin ' : '') + CLASS_WORDS[origin.cls] : 'none here: from the water beside it'}`;
 });
 // cursor position readout
 map.on('mousemove', (e) => { posEl.textContent = fmtPos(e.lngLat.lat, e.lngLat.lng); });
@@ -1408,7 +1481,7 @@ map.on('load', () => {
   // Raster sources round the zoom when picking tiles; the vector basemap floors it. Floor
   // here too, so the clipped elevation tiles are cut with the coastline the basemap draws
   // (clip.js seaMask). roundZoom is a property of MapLibre's raster tile sources.
-  for (const id of ['dem-sea', 'dem']) {
+  for (const id of ['dem-sea', 'relief-sea', 'depth-paper', 'dem']) {
     const src = map.getSource(id);
     // private MapLibre property: if an upgrade renames it, say so (the smoke test fails on this)
     if (typeof src.roundZoom !== 'boolean') console.error(`MapLibre: ${id}.roundZoom missing; elevation tiles may not match the coastline`);

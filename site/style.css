@@ -96,7 +96,7 @@ body.loading .spin { visibility: visible; animation: spin .8s linear infinite; }
 .bases { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 12px 8px; }
 .basecard { border: 2px solid var(--line); background: #fff; border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 4px; font-weight: 600; text-align: left; min-height: 44px; }
 .basecard .thumb { height: 44px; border-radius: 5px; }
-.basecard[data-base="chart"] .thumb { background: linear-gradient(115deg, #f1ebdc 0 38%, #2b3a46 38% 39%, #cfe6f7 39% 62%, #a5cdec 62% 80%, #86b9e2 80%); }
+.basecard[data-base="chart"] .thumb { background: linear-gradient(115deg, #f1ebdc 0 38%, #2b3a46 38% 39%, #d0e8f5 39% 54%, #a1c9e4 54% 74%, #6395bf 74%); }
 .basecard[data-base="sat"] .thumb { background: linear-gradient(115deg, #4d6b3c 0 30%, #8a8f6a 30% 40%, #1d3550 40% 75%, #13263b 75%); }
 .basecard span { padding: 0 4px 2px; }
 .basecard[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -300,8 +300,9 @@ button.small { min-width: var(--row); padding: 0 8px; font-size: 12px; color: va
 .dnote .linkbtn { color: inherit; margin-left: 4px; min-height: 28px; } /* a new version's Reload, on the dark chip */
 @media (pointer: coarse) { .dnote .linkbtn { min-height: var(--tap); } } /* a finger's target */
 .nostart { background: var(--warn); z-index: 10; }
-#update:not([hidden]) ~ .dnote { top: calc(var(--bar-h) + 48px); } /* a note while a new version is ready: under its chip, not over its Reload */
-@media (pointer: coarse) { #update:not([hidden]) ~ .dnote { top: calc(var(--bar-h) + 64px); } }
+#update:not([hidden]) ~ .dnote, #trouble:not([hidden]) ~ .dnote { top: calc(var(--bar-h) + 48px); } /* a note while a new version is ready, or tiles are missing: under that chip, not over it */
+#update:not([hidden]) ~ #trouble:not([hidden]) ~ .dnote { top: calc(var(--bar-h) + 90px); }
+@media (pointer: coarse) { #update:not([hidden]) ~ .dnote { top: calc(var(--bar-h) + 64px); } #update:not([hidden]) ~ #trouble:not([hidden]) ~ .dnote { top: calc(var(--bar-h) + 106px); } }
 dialog.dreport { max-width: min(560px, calc(100vw - 32px)); }
 dialog.dreport ul { max-height: 40vh; overflow-y: auto; margin: 0; padding-left: 18px; font-size: 12px; }
 /* Placing an image on the map (draw/placemap.js): the picture over the map, a card, the pins numbered, the handles */
@@ -543,3 +544,5 @@ dialog.offline .drawings li > button:not(.dname) { grid-row: 1 / 3; }
 dialog.offline .drawings .dname { grid-area: 1 / 1; }
 dialog.offline .drawings .val { grid-area: 2 / 1; padding: 0 8px; white-space: normal; } /* very narrow: wrapped rather than lose the size */
 dialog.offline .drawings + .note { margin-top: 8px; }
+
+#about-title:focus { outline: none; } /* focused as the dialog opens, so that it opens at its head: not a control */

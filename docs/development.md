@@ -81,7 +81,7 @@ Two things are the project's own and need replacing in a copy:
   imagery's coverage are read from the host named in `site/hosts.js`; a copy
   changes that one line. What the host must do:
   - serve, over HTTPS, the folders the data builds write, each as it is at the
-    host's root: `gebco-2026/`, `emodnet-2024/`, `seagrass-2025/`, `breakwaters-2026-12/`, `coverage-2026/` (no
+    host's root: `gebco-2026/`, `emodnet-2024/`, `depth-origins-2026-12/`, `seagrass-2025/`, `breakwaters-2026-12/`, `coverage-2026/` (no
     listing, no function, no key; content types are not needed: the page reads
     every file as bytes);
   - answer a file it does not have with 404 (or 403): the page reads that as
@@ -93,13 +93,16 @@ Two things are the project's own and need replacing in a copy:
   - not keep `coverage-2026/` cached for long, here or in browsers: it is
     replaced when rebuilt, and an old copy draws the old coverage. After a
     rebuild, clear any cached copies. `gebco-2026/`, `emodnet-2024/`,
-    `seagrass-2025/`, `breakwaters-2026-12/` and `cables-2022/` never change: a new release is a new folder, which the page is changed to read.
+    `depth-origins-2026-12/`, `seagrass-2025/`, `breakwaters-2026-12/` and `cables-2022/` never change: a new release is a new folder, which the page is changed to read.
 - **The data builds.** Each tool says how to run it at its top, and writes one
   folder (above) to copy to the host:
   - `tools/gebco.mjs`: GEBCO's grids, downloaded (about 11 GB) and built into
     two Zarr stores (3.9 GB), then verified against the grids;
   - `tools/emodnet.mjs`: EMODnet's depth model, downloaded (7.3 GB) and built
-    into two Zarr stores (2.9 GB), GEBCO's stores beside it;
+    into two Zarr stores (2.9 GB), GEBCO's stores beside it; only
+    `elevation.zarr` is published: `source.zarr` is read by the next;
+  - `tools/origin.mjs`: how each of those depths was obtained, from both grids
+    built and what EMODnet says of each cell (about 1 GB downloaded): `depth-origins-2026-12/`;
   - `tools/seagrass.mjs`: EMODnet's seagrass product, downloaded and cut into
     tiles (needs `unzip`);
   - `tools/breakwaters.mjs`: OpenStreetMap's breakwaters and groynes, which
@@ -146,7 +149,7 @@ is a summary only.
 | Satellite, with the visitor's own key | Esri World Imagery, keyed (docs/esri-key.md) | Esri's terms, under the visitor's own ArcGIS account |
 | National aerial photos (over Satellite, from zoom 12, inside each country) | National aerial imagery: IGN BD ORTHO (France and its overseas departments), swisstopo SWISSIMAGE (Switzerland), Beeldmateriaal Nederland via PDOK (the Netherlands), AGEA 2022–2024 (Italy); each cut to its country with masks built from OpenStreetMap's boundaries, on the project's data host | Licence Ouverte 2.0; swisstopo's free use with attribution; CC BY 4.0; CC BY 4.0. The masks: ODbL |
 | Depth shading, isobaths, depth on click | GEBCO 2026 Grid (GEBCO Compilation Group); in European seas EMODnet Bathymetry's DTM 2024. Repacked as Zarr stores on the project's data host | GEBCO: free to use and redistribute, with attribution; EMODnet: CC BY 4.0 |
-| Depth sources | GEBCO 2026 type identifier grid; in European seas EMODnet's flag of interpolated cells, likewise | As above |
+| Only what was measured, and what the lines and a click say of a depth | GEBCO 2026 type identifier grid; in European seas the survey or grid each of EMODnet's cells names, its flag of interpolated cells and its count of values, likewise | As above |
 | Relief shading, land contours | AWS Terrain Tiles (Terrarium) | Open data, with attribution per source |
 | Breakwaters and groynes (on the chart, under Coastline) | OpenStreetMap, fetched through QLever and cut into tiles on the project's data host | ODbL · © OpenStreetMap contributors |
 | Seamarks | OpenSeaMap | CC BY-SA 2.0 |

@@ -87,7 +87,7 @@ in the history, not here.
   step by 10 m and half their depth in under 1 % of pairs within one kind
   of source, in 8–14 % across kinds. So in European seas the page reads
   EMODnet's grid whole, its interpolated cells too (tools/emodnet.mjs), and
-  says on a click, and in *Depth sources*, which a cell is. The whole
+  says on a click, and in *Only what was measured*, which a cell is. The whole
   account, for a reader: [depths.md](depths.md).
   - A grid compiled by one hand is smoother than a merge of two, ours or
     GEBCO's: the merge above took EMODnet's surveys only, and would have

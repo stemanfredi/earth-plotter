@@ -2,7 +2,7 @@
 // PNG, one GeoJSON per vector layer drawn, the elevation grids and the data layers' values as
 // GeoTIFF, the drawing as drawn and as its file, and a STAC Item that says what each is. What the
 // map shows comes from app.js snapshot(), read when the view is captured.
-import { DEM_SEA_MAX, DEM_LAND_MAX } from './catalog.js';
+import { DEPTH_DATA_MAX, DEM_LAND_MAX } from './catalog.js';
 import { affine, worldFile, pamXml, stacItem } from './export.js';
 import { gridFor, mosaic, gridTransform, geotiff } from './geotiff.js';
 import { zip } from './zip.js';
@@ -47,11 +47,16 @@ export function gisExport({ map, layersOf, layerDrawn, kindOf, drawing, display,
   // raster/<key>.tif: the clipped DEM an item draws, in metres, at the zoom of the tiles on screen
   // (256 px DEM tiles at z show at map zoom z − 1, clip.js)
   const RASTERS = [
-    { key: 'depth', items: ['depth'], clip: clips.sea, max: DEM_SEA_MAX, title: 'Depth',
-      description: 'Seabed elevation in metres, negative below sea level, as the depth shading draws it: the GEBCO 2026 Grid, and the EMODnet DTM 2024 in European seas unless the depths there were set to GEBCO, sampled at the pixels (a cubic spline over the cells), cut to the OSM coastline; sea the grid calls dry is -1. No data on land, lakes and inland water at sea level' },
+    { key: 'depth', items: ['depth'], clip: clips.sea, max: DEPTH_DATA_MAX, title: 'Depth',
+      description: 'Seabed elevation in metres, negative below sea level, as the depth shading draws it: the GEBCO 2026 Grid, and the EMODnet DTM 2024 in European seas unless the depths there were set to GEBCO, sampled at the pixels (a cubic spline over the cells), cut to the OSM coastline; sea the grid calls dry is -1 beside its own water. No data on land, and in water whose depth the grid does not know (lakes, some lagoons and harbours)' },
     { key: 'elevation', items: ['relief', 'contours'], clip: clips.land, max: DEM_LAND_MAX, title: 'Land elevation',
       description: 'Land elevation in metres, as the relief shading and land contours use it: Terrarium DEM (SRTM on land) cut to the OSM coastline. No data in the sea' },
   ];
+  // what the properties of the depths' vector files mean, and whose depths they are (grid, on each feature)
+  const VECTOR_NOTES = {
+    isobaths: 'ele: the depth in metres, negative. measured: 1 where at least half of the grid cells in a square of 16 pixels of the map round the line were measured, 0 where not (estimated, read from a satellite image or not stated), -1 where that could not be read; none below zoom 6. grid: whose depths the line is traced from. Smoothed lines, not surveyed ones. Not for navigation',
+  };
+  const gridNamed = (it) => (it.at?.grid === 'gebco' ? 'GEBCO 2026' : 'EMODnet DTM 2024 in European seas, GEBCO 2026 elsewhere');
   const featureCollection = (name, features) => `${JSON.stringify({ type: 'FeatureCollection', name, features })}\n`;
 
   // polygon-clipping (vector.js) loads on the first ZIP export, not with the page (site/vendor/)
@@ -77,10 +82,12 @@ export function gisExport({ map, layersOf, layerDrawn, kindOf, drawing, display,
       const vectors = [];
       const left = []; // what could not be read: the rest is saved, the note says what is missing
       for (const it of layers) {
-        const failed = [], fs = viewFeatures(vectorPieces(it.id), corners, clipping, failed);
+        const pieces = vectorPieces(it.id);
+        if (VECTOR_NOTES[it.id]) for (const p of pieces) p.properties.grid = gridNamed(it);
+        const failed = [], fs = viewFeatures(pieces, corners, clipping, failed);
         if (failed.length) left.push(`${failed.length} of ${it.label}'s features (${failed[0]})`);
         if (fs.length) {
-          vectors.push({ key: `vector/${it.id}`, title: it.label, file: `vector/${it.id}.geojson`, data: featureCollection(it.label, fs), n: fs.length, how: 'clipped to the view' });
+          vectors.push({ key: `vector/${it.id}`, title: it.label, file: `vector/${it.id}.geojson`, data: featureCollection(it.label, fs), n: fs.length, how: 'clipped to the view', description: VECTOR_NOTES[it.id] });
           it.assets.push(`vector/${it.id}`); // in item.json: the assets that hold this layer as data (keyed by path: a layer may be called chart, as the overview is)
         }
       }
@@ -123,7 +130,7 @@ export function gisExport({ map, layersOf, layerDrawn, kindOf, drawing, display,
           chart: { href: './chart.png', type: 'image/png', title: 'The map with legends, credits and scale, its details in text fields: the PNG export', roles: ['overview'] },
           ...Object.fromEntries(rasters.map((r) => [r.asset, { href: `./${r.file}`, type: 'image/tiff; application=geotiff', title: `${r.title}: tiles of zoom ${r.grid.z}, over the view's bounding box`, description: r.description, roles: ['data'],
             'proj:code': 'EPSG:3857', 'proj:shape': [r.grid.h, r.grid.w], 'proj:transform': r.transform, bands: [{ data_type: 'float32', nodata: 'nan', unit: 'm' }] }])),
-          ...Object.fromEntries(vectors.map((v) => [v.key, { href: `./${v.file}`, type: 'application/geo+json', title: `${v.title}: ${v.n} feature${v.n === 1 ? '' : 's'}, ${v.how}`, roles: ['data'] }])),
+          ...Object.fromEntries(vectors.map((v) => [v.key, { href: `./${v.file}`, type: 'application/geo+json', title: `${v.title}: ${v.n} feature${v.n === 1 ? '' : 's'}, ${v.how}`, ...(v.description && { description: v.description }), roles: ['data'] }])),
           ...(drawingFile ? { drawing: { href: './drawing.geojson', type: 'application/geo+json', title: 'The drawing, editable: Earth Plotter, Import (GeoJSON, with what the app needs to edit it)', roles: ['data'] } } : {}),
           ...Object.fromEntries(values.map((r) => [r.key, { href: `./${r.file}`, type: 'image/tiff; application=geotiff', title: r.title, description: r.description, roles: ['data'],
             'proj:code': 'EPSG:4326', 'proj:shape': [r.h, r.w], 'proj:transform': r.transform, bands: r.names.map((n, k) => ({ name: n, data_type: 'float32', nodata: 'nan', unit: r.units[k] })) }])),

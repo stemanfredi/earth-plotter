@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, ITEMS, EOX_YEARS, DEPTH_SCHEMES, DEM_TILES, domainEnd, gibsDomainUrl, CMEMS, drawsOf, DENSITY, densityTiles } from '../../site/catalog.js';
+import { GROUPS, ITEMS, EOX_YEARS, DEPTH_SCHEMES, NO_DEPTH, NO_DEPTH_HATCH, NO_DEPTH_M, NO_DEPTH_HATCH_M, EDGE_M, DEPTH_LEVELS, classOfCode, MEASURED, SATELLITE, ESTIMATED, UNSTATED, DEM_TILES, domainEnd, gibsDomainUrl, CMEMS, drawsOf, DENSITY, densityTiles } from '../../site/catalog.js';
 import { cmemsStyle } from '../../site/cmems.js';
-import { buildStyle, SEA_PICTURES } from '../../site/style.js';
+import { buildStyle, depthRamp, SEA_PICTURES } from '../../site/style.js';
 import { CSP_HOSTS } from '../../tools/deps.mjs';
 
-const style = buildStyle({ seaDemUrl: 'clip-sea://{z}/{x}/{y}', landDemUrl: 'clip-land://{z}/{x}/{y}', isobathUrl: 'c://a', tidUrl: 'gebco-tid://emodnet/{z}/{x}/{y}', contourUrl: 'c://b', date: '2026-10-19' });
+const style = buildStyle({ seaUrls: {}, landDemUrl: 'clip-land://{z}/{x}/{y}', contourUrl: 'c://b', date: '2026-10-19' });
 const NO_LAYERS = new Set(['legend']); // items that drive the page, not style layers
 
 test('every menu item has a group and layers; every item layer has an item', () => {
@@ -82,6 +82,17 @@ test('depth schemes: ascending depths; atlas darkens with depth, nautical lighte
   const L = (name) => DEPTH_SCHEMES[name].map(([, c]) => luminance(c));
   assert.ok(L('atlas').every((v, i, a) => i === 0 || v < a[i - 1]), 'atlas must get darker with depth');
   assert.ok(L('nautical').every((v, i, a) => i === 0 || v > a[i - 1]), 'nautical must get lighter with depth');
+  for (const name in DEPTH_SCHEMES) for (const [d] of DEPTH_SCHEMES[name].slice(1)) assert.ok(d === 2 || DEPTH_LEVELS.includes(d), `${name}: a band's edge at ${d} m, where no isobath is`);
+});
+
+test('depthRamp: elevations ascending, a band\'s edge where the isobath of its depth is traced, unknown water grey right above the surface and its hatch darker, land clear', () => {
+  for (const [name, stops] of Object.entries(DEPTH_SCHEMES)) {
+    const ramp = depthRamp(stops).slice(3), at = ramp.filter((_, i) => !(i % 2)), colour = Object.fromEntries(at.map((e, i) => [e, ramp[2 * i + 1]]));
+    assert.ok(at.every((e, i) => !i || e > at[i - 1]), `${name}: ${at.join(' ')}`);
+    assert.equal(colour[0], NO_DEPTH);
+    assert.ok(colour[NO_DEPTH_M] === NO_DEPTH && colour[NO_DEPTH_HATCH_M] === NO_DEPTH_HATCH && colour[at.at(-1)] === 'rgba(255,255,255,0)', name);
+    for (const [k, [d, c]] of stops.entries()) if (d) assert.deepEqual([colour[-(d + EDGE_M)], colour[-(d + EDGE_M) + d * 0.004]], [c, stops[k - 1][1]], `${name} ${d}`);
+  }
 });
 
 test('density datasets: "all types" first, codes map to WMS layers and times, sensible defaults', async () => {
@@ -125,7 +136,7 @@ test('Copernicus colours and arrows: what each draws, styles, arrows drawn over 
   assert.equal(cmemsStyle(CMEMS.currents.surface, 'arrows'), 'cmap:speed,range:0/1.5,vectorStyle:vector');
   assert.equal(cmemsStyle(CMEMS.currents.surface, 'colour'), 'cmap:speed,range:0/1.5');
   assert.equal(cmemsStyle(CMEMS.wind.observed, 'arrows'), 'cmap:thermal,range:0/25,vectorStyle:vector');
-  const order = buildStyle({ seaDemUrl: 'x', landDemUrl: 'x', isobathUrl: 'x', contourUrl: 'x', date: '2026-10-21' }).layers.map((l) => l.id).filter((id) => id.startsWith('cmems-'));
+  const order = buildStyle({ seaUrls: {}, landDemUrl: 'x', contourUrl: 'x', date: '2026-10-21' }).layers.map((l) => l.id).filter((id) => id.startsWith('cmems-'));
   assert.deepEqual(order.slice(-3), ['cmems-currents', 'cmems-normalcurrents', 'cmems-wind'], `layers that draw arrows come last: ${order.join(' ')}`);
 });
 
@@ -166,4 +177,8 @@ test('a box to tick: one of its item\'s two variants, and not the default', () =
     const keys = Object.keys(it.variants);
     assert.deepEqual([keys.length, keys[1]], [2, it.tick], it.id);
   }
+});
+
+test('GEBCO\'s type codes: each its class; land and no data none, a code nobody knows not stated', () => {
+  assert.deepEqual([10, 11, 15, 17, 48, 16, 40, 47, 70, 72, 99, 0, 127, NaN].map(classOfCode), [MEASURED, MEASURED, MEASURED, MEASURED, MEASURED, SATELLITE, ESTIMATED, ESTIMATED, UNSTATED, UNSTATED, UNSTATED, 0, 0, 0]);
 });

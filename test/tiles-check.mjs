@@ -5,7 +5,7 @@
 //             from the same cells, so none by construction)
 //   zooms     a tile agrees with the four of the next zoom it covers (Elba, Taranto, Panama: the
 //             Terrarium DEM's false pit and dry blocks, before GEBCO)
-//   probes    places whose answer is known get it: lakes without depth, limans flat at sea level,
+//   probes    places whose answer is known get it: lakes and limans without depth, Venice's lagoon with its own,
 //             Caspian depths, no false pit in Marciana Marina's harbour
 import { start } from './browser.mjs';
 import { NO_DEPTH_M } from '../site/catalog.js';
@@ -30,7 +30,7 @@ await section('the page and its clipper', async () => {
     const sea = workerClipper({ mode: 'sea', omtTileJson: OMT_TILEJSON });
     // metres where the tile shows depths (NaN elsewhere), as the GIS export takes them
     window.metres = async (z, x, y) => Array.from(await sea.metres(z, x, y));
-    // every pixel as the depth shading gets it: depths, -1 flat, NO_DEPTH_M for lakes, land high
+    // every pixel as the depth shading gets it: depths, NO_DEPTH_M where unknown, land high
     window.shaded = async (z, x, y) => {
       const { data } = await sea.protocol({ url: `clip-sea://${z}/${x}/${y}` });
       const g = new OffscreenCanvas(256, 256).getContext('2d');
@@ -106,7 +106,11 @@ await section('probes', async () => {
   v = await probe(35.5, 31.5, 9);
   check(near(v[0], NO_DEPTH_M), `Dead Sea: below sea level but not the sea, no depth (${v[0]})`);
   v = await probe(30.5177, 46.7158, 10);
-  check(near(v[0], -1), `Khadzhibey liman (Odesa): inland water at sea level, flat (${v[0]})`);
+  check(near(v[0], NO_DEPTH_M), `Khadzhibey liman (Odesa): inland water at sea level the grid has no water in, no depth (${v[0]})`);
+  v = await probe(12.30, 45.30, 10);
+  check(v[0] < 0, `the lagoon of Venice: inland water at sea level with EMODnet's own depths (${v[0]} m)`);
+  v = await probe(14.2750, 40.8432, 14);
+  check(near(v[0], NO_DEPTH_M), `the port of Naples: land to EMODnet, the edge of GEBCO's water there is no depth (${v[0]})`);
   v = await probe(51.0, 41.5, 6);
   check(v[0] < -100, `Caspian: depths from its own surface, not a flat lake (${v[0].toFixed(0)} m)`);
   v = await probe(10.196, 42.807, 10, 3);

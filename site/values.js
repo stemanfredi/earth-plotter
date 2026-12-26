@@ -72,7 +72,7 @@ const DEPTH_GRIDS = {
   elevation: { url: GEBCO, variable: 'elevation', key: 'raster/gebco-depth', title: 'GEBCO depth: values', unit: 'm', band: 'elevation, GEBCO 2026', cell: '15″', source: 'GEBCO 2026 Grid (GEBCO Compilation Group)',
     what: (grid) => `elevation (m, negative below mean sea level; in Europe's surveyed tidal waters below lowest astronomical tide, as GEBCO took EMODnet's surveys), ${grid}` },
   tid: { url: GEBCO_TID, variable: 'tid', key: 'raster/gebco-source', title: 'GEBCO depth sources: type identifier codes', unit: '', band: 'type identifier, GEBCO 2026', cell: '15″', source: 'GEBCO 2026 Grid (GEBCO Compilation Group)', codes: true,
-    what: (grid) => `type identifier: how each cell's depth was obtained (0 land, 10–17 surveyed, 16 of them read from satellite images, 40–47 estimated, 70–72 other grids or unknown; the codes in GEBCO's documentation), ${grid}` },
+    what: (grid) => `type identifier: how each cell's depth was obtained (0 land, 10–17 surveyed, 16 of them read from satellite images, 40–47 estimated, 70–72 other grids or unknown; the codes in GEBCO's documentation). GEBCO's account alone: in European seas the map draws EMODnet's own of its cells, which is not in this file; ${grid}` },
   emodnet: { url: EMODNET, variable: 'elevation', key: 'raster/emodnet-depth', title: 'EMODnet depth: values', unit: 'm', band: 'elevation, EMODnet DTM 2024', cell: '1/16′', source: 'EMODnet Bathymetry DTM 2024, as Earth Plotter draws it in European seas',
     what: (grid) => `the sea's depth (m, negative; vertical reference lowest astronomical tide; to a quarter of a metre), EMODnet's cells surveyed and interpolated alike, GEBCO's water where EMODnet has none near; land has no value; ${grid}` },
 };

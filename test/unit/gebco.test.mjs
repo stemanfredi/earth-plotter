@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { bloscEncode, mean2, mode2, build, verify } from '../../tools/gebco.mjs';
 import { unblosc, openStore, readCells } from '../../site/zarr.js';
-import { gridTile } from '../../site/gebco.js';
+import { gridTile, gridOf } from '../../site/gebco.js';
 
 // an uncompressed, single-strip TIFF of h × w signed integers (as GEBCO's files are laid out)
 function tiff(values, w, h) {
@@ -108,6 +108,11 @@ test('build: a synthetic world → both stores, every cell and every level as za
   }
 });
 
+test('gridOf: each array of a store has its own levels, whichever is asked first', () => {
+  const s = { meta: (name) => (name === '0/class' || /^[0-6]\/measured$/.test(name) ? { shape: [10, 10], attrs: { cell_size_degrees: 1 } } : undefined) };
+  assert.deepEqual(['class', 'measured', 'class'].map((v) => gridOf(s, 'http://x/origin.zarr', v).levels), [1, 7, 1]);
+});
+
 test('gridTile: one pass gives the plain blend and the water-only blend of the same cells', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gebco-'));
   // a world of 1200 × 2400 cells of 0.15° (its store says so: gebco.js reads a grid as its store
@@ -122,15 +127,25 @@ test('gridTile: one pass gives the plain blend and the water-only blend of the s
     const { raw, sea } = await gridTile(url, 'elevation', 8, 127, 100, false); // 1.4° W to the meridian: across the shore
     assert.equal(raw.length, 65536); assert.equal(sea.length, 65536);
     // the water's weight w from the plain blend (500 − 1000 w): from half of it, the water's depth
-    // alone; below, its depth fading to the shore (−1000 w = raw − 500), never a jump to −500
-    let shore = 0, fading = 0;
+    // alone; below, its depth fading to the shore (−1000 w = raw − 500), never a jump to −500; under a fiftieth of
+    // the weight, about a cell beyond the water, no depth
+    let shore = 0, fading = 0, beyond = 0;
     for (let p = 0; p < raw.length; p++) {
       if (Math.abs(raw[p] - 500) < 1e-2) assert.ok(Math.abs(sea[p] - 500) < 1e-2 || Math.abs(sea[p]) < 1e-2, `${p}: all land, drawn as read (or the last trace of water, faded to nothing): ${sea[p]}`);
       else if (raw[p] <= 0) { near(sea[p], -500, 1e-2, `${p}: water half the weight or more (${raw[p]}): the water's depth alone`); if (raw[p] > -499) shore++; }
+      else if (raw[p] > 480) { assert.ok(sea[p] >= 0, `${p}: a trace of water in reach (${raw[p]}): no depth (${sea[p]})`); beyond++; }
       else { near(sea[p], raw[p] - 500, 1e-2, `${p}: little water in reach (${raw[p]}): its depth faded`); fading++; }
     }
     assert.ok(shore > 0, 'a band of pixels where the plain blend mixes land in');
     assert.ok(fading > 0, 'a band where the water fades to the shore');
+    const cells = fading / 256 / (0.15 / (360 / 256 / 256)); // the band's width in cells, along a row
+    assert.ok(beyond > 0 && cells > 0.8 && cells < 1.2, `and ends about a cell beyond the water's edge (${cells.toFixed(2)})`);
+    // with pixels round it (the isobaths' tracing): the tile's own the same, those to the west the next tile's last
+    const wide = (await gridTile(url, 'elevation', 8, 127, 100, false, 3)).sea, west = (await gridTile(url, 'elevation', 8, 126, 100, false)).sea;
+    for (const j of [0, 100, 255]) {
+      for (const i of [0, 128, 255]) assert.equal(wide[(j + 3) * 262 + i + 3], sea[j * 256 + i]);
+      for (const i of [0, 1, 2]) near(wide[(j + 3) * 262 + i], west[j * 256 + 253 + i], 1e-3);
+    }
   } finally {
     server.close();
     rmSync(dir, { recursive: true, force: true });

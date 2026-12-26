@@ -45,6 +45,7 @@
   <link rel="modulepreload" href="gebco.js">
   <link rel="modulepreload" href="zarr.js">
   <link rel="modulepreload" href="zip.js">
+  <link rel="modulepreload" href="origin.js">
   <link rel="modulepreload" href="format.js">
   <link rel="modulepreload" href="legend.js">
   <link rel="modulepreload" href="draw/drawing.js">
@@ -101,15 +102,17 @@
   <link rel="modulepreload" href="values.js">
   <link rel="modulepreload" href="address.js">
   <!-- preload:end -->
+  <script src="start.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <div id="map" role="region" aria-label="Map"></div>
   <!-- shown only when the map has not started after a few seconds (style.css); app.js removes it.
-       Both notices are divs with data-nosnippet: a crawler that cannot start the map would otherwise
+       The notices are divs with data-nosnippet: a crawler that cannot start the map would otherwise
        show them as the page's search snippet (data-nosnippet is honoured on div, span and section) -->
-  <div id="nostart" class="nostart" data-nosnippet>The map did not start. It needs a browser with WebGL.</div>
+  <div id="nostart" class="nostart" data-nosnippet>The map has not started.</div>
   <div id="update" class="dnote" role="status" data-nosnippet hidden>A new version is ready · <button type="button" class="linkbtn" data-reload>Reload</button></div>
+  <div id="trouble" class="dnote" role="status" data-nosnippet hidden></div>
 
   <!-- top left: places (OpenStreetMap, via Photon) or coordinates (read here, never sent) -->
   <div id="search" class="search" role="search">
@@ -147,8 +150,9 @@
   <footer id="status" class="status"></footer>
 
   <dialog id="about" aria-labelledby="about-title">
-    <h2 id="about-title">Earth Plotter</h2>
+    <h2 id="about-title" tabindex="-1" autofocus>Earth Plotter</h2>
     <p><b>Not for navigation.</b> Positions, depths and coastlines come from open datasets of varying accuracy; depths are a coarse elevation model, not soundings.</p>
+    <p><b>The map says how it knows.</b> Isobaths are solid where the depths they are traced on were measured, and broken, approximate, where they were not. Tap the sea to see which it is there. <i>Only what was measured</i>, in Layers, leaves blank what nobody measured.</p>
     <p>Map data © OpenStreetMap contributors (ODbL), © OpenMapTiles, served by OpenFreeMap; depths GEBCO Compilation Group (2026) GEBCO 2026 Grid (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa) and, in European seas, EMODnet Bathymetry Consortium (2024) EMODnet Digital Bathymetry (DTM 2024), CC BY 4.0; land elevation Mapzen Terrain Tiles; ocean data generated using E.U. Copernicus Marine Service Information. Each layer's source, licence and resolution are behind its <b>⋯</b> in Layers.</p>
     <p>Tile requests tell each provider which area you are viewing; a hidden layer makes none. A place name typed goes to the search provider with the map's centre, to a tenth of a degree; coordinates typed are read in this page. A line's elevation profile reads the depth and height tiles along that line. Your location, when you show it, stays in this page. An Esri key, if you add one for Esri's imagery, stays in this browser until you remove it; it goes to Esri with each of its tiles, and with them this site's address (its origin only).</p>
     <p>Drawings stay in this browser: saved here as you go, never sent anywhere. Download › Drawing (GeoJSON) writes it as a file, with the view, to share or keep it; links do not carry drawings. Pictures you lay on the map (Layers › Images) stay in this browser too: a drawing keeps where each lies, never the picture. Labels are written with the map's own fonts, fetched in blocks of characters, never as text. The page keeps its own files in this browser, so that it opens without a connection; areas saved for use without one (Download › Offline areas) stay in this browser too.</p>

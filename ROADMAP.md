@@ -9,8 +9,8 @@ reference for what it does; what was learned on the way is in
 - **Inland water decided from its whole shore**, so that a lake or lagoon is
   the same at every zoom (the takeaway says what a version must do: read
   heights no finer than the view's, leave rivers per tile).
-- **Smoothing where GEBCO's depths are estimated.** The *Depth sources* layer
-  shows where depths are surveyed and where interpolated or predicted.
+- **Smoothing where GEBCO's depths are estimated.** *Only what was
+  measured* shows where depths are measured and where not.
   Interpolated areas of sparse data can show the pattern of the data's own
   grid; smoothing only there would remove it without touching real detail.
   None seen so far: only if one appears.

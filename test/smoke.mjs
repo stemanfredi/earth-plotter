@@ -175,14 +175,14 @@ await section('NASA true colour', async () => {
 
 await section('a zoom', async () => {
   // a zoom alone updates what depends on it: a layer out of its range greyed out with its hint,
-  // the depth shading's legend gone above zoom 12
+  // the depth shading's legend there at every zoom
   const zm = await open('#v=8/43.6/13.6/0&on=chart,coastline,depth,seamarks,legend', ctx, 'layers', ['sea']);
   const zoomed = () => zm.evaluate(() => [document.querySelector('.item:has(#i-seamarks) .hint').textContent, document.querySelector('.item:has(#i-seamarks)').classList.contains('dim'), !!document.querySelector('#legends canvas[data-legend=depth]')]);
   const z8 = await zoomed();
   await zm.evaluate(() => map.jumpTo({ zoom: 13.5 }));
   await settled(zm);
   const z13 = await zoomed();
-  check(z8.join() === 'zoom 9+,true,true' && z13.join() === ',false,false', `a zoom updates the hints and legends (zoom 8: ${z8}; 13.5: ${z13})`);
+  check(z8.join() === 'zoom 9+,true,true' && z13.join() === ',false,true', `a zoom updates the hints and legends (zoom 8: ${z8}; 13.5: ${z13})`);
   // what else draws nothing says so: a Europe-only layer greyed out and without its legend beyond Europe (a pan
   // alone), the depth shading over Satellite; a group counts the layers that draw; a hint is there before the switch
   const row = (id) => `[...document.querySelector('.item:has(#i-${id})').classList].includes('dim') + ':' + document.querySelector('.item:has(#i-${id}) .hint').textContent`;
@@ -413,8 +413,8 @@ await section('the PNG and GIS exports', async () => {
   // an export that fails says so in the note, its button as it was, and the next click tries again
   await again.route('**/polygon-clipping*', (r) => r.abort());
   await exportItem(again, 'zip');
-  await until(again, () => /export failed/.test(document.querySelector('.dnote:not(#update)')?.textContent || ''), null, 15000);
-  const [zipNote, zipLabel] = await again.evaluate(() => [document.querySelector('.dnote:not(#update)')?.textContent || '', document.querySelector('#zip span').textContent]);
+  await until(again, () => /export failed/.test(document.querySelector('.dnote:not(#update, #trouble)')?.textContent || ''), null, 15000);
+  const [zipNote, zipLabel] = await again.evaluate(() => [document.querySelector('.dnote:not(#update, #trouble)')?.textContent || '', document.querySelector('#zip span').textContent]);
   check(/^GIS data \(ZIP\): export failed: .*polygon-clipping/.test(zipNote) && zipLabel === 'GIS data (ZIP)', `a failed GIS export says so in the note (${zipNote}; the button: ${zipLabel})`);
   await again.unroute('**/polygon-clipping*');
   await again.keyboard.press('Escape'); // the menu closed (from 1024 px wide it stays open while an export runs)
@@ -430,6 +430,8 @@ await section('the PNG and GIS exports', async () => {
   const gb = item.assets['raster/gebco-depth'];
   check(entries.includes('raster/gebco-depth.tif') && gb?.bands?.[0]?.unit === 'm' && gb['proj:code'] === 'EPSG:4326' && /GEBCO 2026/.test(gb.description),
     `GIS export: GEBCO's depths as values (${gb ? `${gb['proj:shape'].join(' × ')} cells, ${/level \d+|own grid/.exec(gb.description)?.[0]}` : 'missing'})`);
+  const iso = item.assets['vector/isobaths'], first = JSON.parse((await unzip(z)).files['vector/isobaths.geojson']).features[0]?.properties;
+  check(/measured: 1 where/.test(iso?.description) && /GEBCO 2026/.test(first?.grid), `GIS export: the isobaths say what their properties mean, and whose they are (${JSON.stringify(first)})`);
   await again.close();
 });
 
@@ -505,9 +507,44 @@ await section('EMODnet and the depth sources', async () => {
   // where GEBCO's depths come from: its layer draws, its codes go in the GIS export
   const src = emItem.assets['raster/gebco-source'];
   check(emFiles['raster/gebco-source.tif'] && /type identifier/.test(src?.description || '') && src?.['proj:code'] === 'EPSG:4326'
-    && (await em.evaluate(() => /Surveyed/.test(document.querySelector('#legends canvas[data-legend=depthsource]')?.getAttribute('aria-label') || ''))),
+    && (await em.evaluate(() => /measured \d+ %/.test(document.querySelector('#legends canvas[data-legend=depthsource]')?.getAttribute('aria-label') || ''))),
     `depth sources (GEBCO): drawn with its legend, its codes in the GIS export (${src ? src['proj:shape'].join(' × ') : 'missing'})`);
   await em.close();
+});
+
+await section('what the map says at rest: measured or not', async () => {
+  // the Cyclades: the isobaths' two kinds of line, and the legend of Only what was measured with the shares of the view
+  const cy = await open('#v=9/37.2/25.1/0&on=chart,coastline,depth,isobaths,searelief,depthsource,legend', ctx, 'elements');
+  await settled(cy);
+  const drawnOf = () => cy.evaluate(() => {
+    const n = (like) => map.queryRenderedFeatures({ layers: map.getStyle().layers.map((l) => l.id).filter((id) => like.test(id)) }).length;
+    return { solid: n(/^isobaths(-\d)?$/), broken: n(/^isobaths-broken/) };
+  }).catch(String), legendOf = (id) => cy.evaluate((l) => document.querySelector(`#legends canvas[data-legend=${l}]`)?.getAttribute('aria-label') || '', id);
+  await until(cy, () => /measured \d+ %/.test(document.querySelector('#legends canvas[data-legend=depthsource]')?.getAttribute('aria-label') || ''), null, 30000);
+  const drawn = await drawnOf(), lines = await legendOf('isobaths'), sources = await legendOf('depthsource');
+  check(drawn.solid > 0 && drawn.broken > 0 && !cy.errors.length, `isobaths solid (${drawn.solid}) and broken (${drawn.broken}) ${cy.errors.join(' | ')}`);
+  check(/on measured depths, approximate$/.test(lines) && /: measured \d+ %, not measured \d+ %, .*estimated \d+ %/.test(sources), `their legends (${lines}; ${sources})`);
+  // the drawn picture, not only the tiles: along a broken line there are gaps (a line held twice, once as sea and once as
+  // river, had its gaps filled by its own second copy), along a solid one none
+  const inked = await cy.evaluate(async () => {
+    for (const l of map.getStyle().layers) if (!/^isobaths(-broken)?(-\d)?$/.test(l.id)) map.setLayoutProperty(l.id, 'visibility', 'none'); else { map.setPaintProperty(l.id, 'line-color', '#000'); map.setPaintProperty(l.id, 'line-width', 2); }
+    map.setPaintProperty('bg', 'background-color', '#fff'); map.setLayoutProperty('bg', 'visibility', 'visible');
+    await new Promise((r) => { setTimeout(r, 8000); map.once('idle', r); map.triggerRepaint(); }); // the colours change over a moment
+    const px = await new Promise((done) => { map.once('render', () => { const gl = map.getCanvas(), c = document.createElement('canvas'); c.width = gl.width; c.height = gl.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(gl, 0, 0); done(g.getImageData(0, 0, c.width, c.height)); }); map.triggerRepaint(); });
+    const d = px.width / map.getContainer().clientWidth, share = {};
+    for (const kind of [0, 1]) {
+      let on = 0, all = 0;
+      for (const f of map.queryRenderedFeatures({ layers: map.getStyle().layers.map((l) => l.id).filter((id) => /^isobaths(-broken)?(-\d)?$/.test(id)) }).filter((q) => q.properties.measured === kind)) for (const line of f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates) for (const c of line) {
+        const { x, y } = map.project(c), k = (Math.round(y * d) * px.width + Math.round(x * d)) * 4;
+        if (x < 2 || y < 2 || x > map.getContainer().clientWidth - 2 || y > map.getContainer().clientHeight - 2) continue;
+        all++; if (px.data[k] < 160) on++;
+      }
+      share[kind] = Math.round((100 * on) / all);
+    }
+    return share;
+  }).catch(String);
+  check(inked[0] < 88 && inked[1] > 90, `drawn: ink along ${inked[0]} % of the broken isobaths, ${inked[1]} % of the solid ones ${typeof inked === 'string' ? inked : ''}`);
+  await cy.close();
 });
 
 await section('the depth on a click', async () => {
@@ -522,7 +559,19 @@ await section('the depth on a click', async () => {
     return dp.evaluate(() => document.querySelector('.depthpop .maplibregl-popup-content > div')?.textContent || '');
   };
   const sea = await at(8.3, 43.9), land = await at(8.0, 44.2);
-  check(/^\d+ m\d+°[\d.]+′[NS] \d+°[\d.]+′[EW]EMODnet 2024 · (surveyed|interpolated: no soundings here)$/.test(sea) && !land && !dp.errors.length, `a click on the sea gives its depth, the place and the source (${sea}); on land, nothing ${dp.errors.join(' | ')}`);
+  check(/^\d+ m\d+°[\d.]+′[NS] \d+°[\d.]+′[EW]EMODnet 2024 · (measured|estimated|from a satellite image|origin not stated)$/.test(sea) && !land && !dp.errors.length, `a click on the sea gives its depth, the place and the source (${sea}); on land, nothing ${dp.errors.join(' | ')}`);
+  // the White Sea: EMODnet does not flag it as interpolated, but took it from the Arctic's compiled grid: not measured
+  await dp.evaluate(() => map.jumpTo({ center: [38.159, 65.409], zoom: 8 }));
+  await settled(dp);
+  const white = await at(38.159, 65.409);
+  check(/EMODnet 2024 · estimated$/.test(white), `a depth EMODnet took from another grid is what that grid says of it (${white})`);
+  // hatched water: a lake (Bracciano), which the map has no depths of
+  await dp.evaluate(() => map.jumpTo({ center: [12.232, 42.121], zoom: 11 }));
+  await settled(dp);
+  const lake = await at(12.232, 42.121);
+  check(/^Depth not known42°/.test(lake), `a click on hatched water says that its depth is not known (${lake})`);
+  await dp.evaluate(() => map.jumpTo({ center: [8.3, 43.9], zoom: 9 }));
+  await settled(dp);
   // the depths' grid, chosen once in the menu at the head of the Sea group: set to GEBCO, the same click
   // reads GEBCO's depth and says so, the isobaths' tiles are asked anew from it, and the link keeps the choice
   const pickGrid = (page, g) => page.evaluate((v) => { const s = document.querySelector('#grid'); s.value = v; s.dispatchEvent(new Event('change')); }, g);
@@ -536,10 +585,12 @@ await section('the depth on a click', async () => {
   await until(dp, () => !/EMODnet/.test(document.querySelector('.credits-text')?.textContent || ''), null, 5000);
   const creditsGebco = await creditsOf();
   check(/GEBCO 2026 Grid · EMODnet Bathymetry/.test(creditsOwn) && /GEBCO 2026 Grid/.test(creditsGebco) && !/EMODnet/.test(creditsGebco), `the credits name the grids read: EMODnet's with its own (${creditsOwn.slice(-60)}), GEBCO's alone once it is chosen (${creditsGebco.slice(-40)})`);
-  check(switched && /GEBCO 2026 · (surveyed|optical \(satellite image\)|estimated|other grids, unknown)$/.test(gebco) && !dp.errors.length, `the depths' grid set to GEBCO in a layer's ⓘ: the same click reads GEBCO's (${gebco}; switched ${switched}) ${dp.errors.join(' | ')}`);
-  // isobaths over the shading take its colours up to its last zoom, then the style's blue again
-  const ink = await dp.evaluate(() => [map.getPaintProperty('isobaths', 'line-color'), map.getStyle().layers.find((l) => l.id === 'depth').maxzoom]);
-  check(Array.isArray(ink[0]) && ink[0][0] === 'step' && ink[0][3] === ink[1] && ink[0][4] === '#335f97', `isobaths: the shading's colours up to zoom ${ink[1]}, its deepest blue above (${JSON.stringify(ink[0]).slice(0, 80)})`);
+  check(switched && /GEBCO 2026 · (measured|from a satellite image|estimated|origin not stated)$/.test(gebco) && !dp.errors.length, `the depths' grid set to GEBCO in a layer's ⓘ: the same click reads GEBCO's (${gebco}; switched ${switched}) ${dp.errors.join(' | ')}`);
+  // the shading goes on when zoomed in, its isobaths in its own ink; and a click there says its depth
+  await dp.evaluate(() => map.jumpTo({ zoom: 15 }));
+  await settled(dp);
+  const close = await dp.evaluate(() => [map.queryRenderedFeatures({ layers: ['water'] }).length > 0, map.getStyle().layers.find((l) => l.id === 'depth').maxzoom ?? 24, map.getPaintProperty('isobaths', 'line-color')[0]]), near = await at(8.3, 43.9);
+  check(close.join() === 'true,24,step' && /^\d+ m/.test(near) && !dp.errors.length, `zoom 15: the depth shading still drawn, a click says the depth (${close.join(' | ')}; ${near}) ${dp.errors.join(' | ')}`);
   await dp.close();
   // cut in vector space with the base map's coastline: at a harbour zoom the lines are there, from
   // zoom 14 tiles (the source's last), and no vertex of theirs in the view lies on land (the base
@@ -718,6 +769,26 @@ await section('the page without a connection, and a new version', async () => {
   check(!sp.errors.filter((e) => !/Failed to fetch|AJAXError|NetworkError|ERR_INTERNET_DISCONNECTED/.test(e)).length, `offline: no errors of the page's own ${sp.errors.join(' | ')}`);
   setSwVersion(null);
   await sctx.close();
+});
+
+await section('pictures that fail are asked for again', async () => {
+  // the imagery's service refuses for a while, then answers: its tiles come by themselves, the view not moved, and drawing
+  // the map meanwhile throws nothing (a tile asked again has no picture yet)
+  const rctx = await browser.newContext({ viewport: { width: 900, height: 600 }, serviceWorkers: 'block' });
+  let down = true, slow = 0;
+  await rctx.route(`${HOSTS.eox}/**`, async (route) => {
+    if (down) return route.abort();
+    if (slow++ < 40) await new Promise((r) => setTimeout(r, 1500)); // time to be drawn without it
+    return route.fulfill({ status: 200, contentType: 'image/png', body: solidPng([90, 90, 90]), headers: { 'access-control-allow-origin': '*' } });
+  });
+  const rp = await open('#v=6/40/12&on=sat', rctx, 'layers', ['base']);
+  const marked = await until(rp, () => [...document.querySelectorAll('.partial')].some((r) => /asked again by themselves/.test(r.title)), null, 15000);
+  down = false;
+  const spin = rp.evaluate(() => new Promise((r) => { const end = Date.now() + 25000, go = () => { map.triggerRepaint(); if (Date.now() < end && document.querySelector('.partial, .error')) requestAnimationFrame(go); else r(); }; go(); }));
+  const came = await until(rp, () => map.areTilesLoaded() && !document.querySelector('.partial, .error'), null, 25000);
+  await spin;
+  check(marked && came && !rp.errors.length, `tiles that failed: said (${marked}), asked again and come (${came}), nothing thrown while they were missing ${[...new Set(rp.errors)].join(' | ')}`);
+  await rctx.close();
 });
 
 await section('Esri\'s imagery with the visitor\'s key: checked first, sent only to Esri, with the page\'s origin', async () => {
@@ -911,6 +982,19 @@ await section('a saved area: served from it, online and without a connection; th
   check(drawn.base > 50 && drawn.isobaths > 0 && drawn.contours > 0 && !failed.length,
     `saved area, offline: the base map (${drawn.base} features), isobaths (${drawn.isobaths}) and contours (${drawn.contours}) drawn; ${failed.length} saved-host requests failed${failed.length ? `: ${failed.slice(0, 3).join(' ')}` : ''}`);
   await actx.setOffline(false);
+  // the depths held back: the sea grey until they come, never the shallowest colour over an ocean; then that colour, for the slivers along the shore
+  const lctx = await browser.newContext({ viewport: { width: 900, height: 600 }, serviceWorkers: 'block' });
+  let hold = true;
+  await lctx.route(/\/elevation\.zarr\//, async (r) => { while (hold) await new Promise((ok) => setTimeout(ok, 100)); await r.continue(); });
+  const lp = await lctx.newPage(); // (not open(): it waits for the tiles held back here)
+  await lp.goto(`${base}#v=6/39/8/0&on=chart,coastline,depth`);
+  await lp.waitForFunction(() => window.map?.getLayer?.('water'), null, { timeout: 90000 }); // (not isStyleLoaded: false while a source is held back)
+  // looked at all along, from the first moment: a source that has asked for no tile yet calls itself loaded
+  const waiting = await lp.evaluate(async () => { let seen = ''; for (const end = Date.now() + 2500; Date.now() < end;) { seen = JSON.stringify(map.getPaintProperty('water', 'fill-color')); if (/eefaff/.test(seen)) break; await new Promise((ok) => setTimeout(ok, 25)); } return seen; });
+  hold = false;
+  const came = await until(lp, () => /eefaff/.test(JSON.stringify(map.getPaintProperty('water', 'fill-color'))), null, 30000);
+  check(!/eefaff/.test(waiting) && came, `the sea while its depths are awaited: no depth's colour (${waiting}); once they are in, the shore's (${came})`);
+  await lctx.close();
   setSwVersion(null);
   await actx.close();
 });
@@ -931,7 +1015,7 @@ await section('Offline areas: the view saved from the dialog, drawn without a co
     // a depth chunk (gebco.js): GEBCO's, level k of 15″ × 2^k cells, 512 × 512 cells a chunk, from 90° N, 180° W;
     // EMODnet's (tools/emodnet.mjs), 1/16′ × 2^k cells, 500 × 500 a chunk, from 90° N, 36° W
     const c = /\.zarr\/(\d+)\/\w+\/(\d+)\.(\d+)$/.exec(u), m = /\/(\d+)\/(\d+)\/(\d+)\.(?:pbf|png)$/.exec(u);
-    const own = c && u.includes('/emodnet-2024/'), west = own ? -36 : -180;
+    const own = c && u.includes('/emodnet-2024'), west = own ? -36 : -180;
     const deg = c && (own ? (500 * 2 ** c[1]) / 960 : (512 * 15 * 2 ** c[1]) / 3600);
     if (!c && !m) return true;
     if (c && wide) return false;
@@ -983,6 +1067,21 @@ await section('Offline areas: the view saved from the dialog, drawn without a co
   await settled(op);
   const marks = await op.evaluate(() => [...document.querySelectorAll('.error, .partial')].filter((r) => r.title).map((r) => `${r.querySelector('input')?.id || r.textContent.trim().slice(0, 12)}: ${r.title}`));
   check(marks.length === 1 && /^i-maritime: No connection/.test(marks[0]), `offline: only a layer not kept is marked (${marks.join(' | ') || 'none'})`);
+  // a click there says how the depth is known, from the area's own files
+  await op.evaluate(() => map.jumpTo({ zoom: 12, center: [9.85, 44.08] }));
+  await settled(op);
+  const at = await op.evaluate(() => { const p = map.project([9.86, 44.07]), r = map.getCanvas().getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; });
+  await op.mouse.click(at.x, at.y);
+  await op.waitForFunction(() => document.querySelector('.depthpop small')?.textContent && !map.getContainer().hasAttribute('aria-busy'), null, { timeout: 15000 }).catch(() => {});
+  const kept = await op.evaluate(() => document.querySelector('.depthpop .maplibregl-popup-content > div')?.textContent || '');
+  check(/^\d+ m.+EMODnet 2024 · (measured|estimated|origin not stated|none here: from the water beside it)$/.test(kept), `offline: a click says how the depth is known (${kept})`);
+  // the other choice of grid too: GEBCO's depths, and how they are known, are kept on purpose (the page reads neither grid's files for the other's)
+  const gridTo = async (g) => { await op.evaluate((v) => { const el = document.querySelector('#grid'); el.value = v; el.dispatchEvent(new Event('change')); }, g); await settled(op); await until(op, () => map.loaded() && map.areTilesLoaded(), null, 30000); };
+  await gridTo('gebco');
+  const other = await op.evaluate(() => { const fs = map.querySourceFeatures('isobaths', { sourceLayer: 'contours' }); return [map.getSource('isobaths').tiles[0], fs.length, fs.filter((f) => f.properties.measured === -1).length, document.querySelector('#trouble').textContent]; });
+  check(/gebco/.test(other[0]) && other[1] > 0 && !other[2] && !other[3] && !failed.length, `offline: the depths set to GEBCO: ${other[1]} isobath features, ${other[2]} of them not read; ${failed.length} requests failed ${other[3]}`);
+  await gridTo('emodnet');
+  await op.click('.depthpop .maplibregl-popup-close-button').catch(() => {});
   await findOpen(op);
   await op.fill('#q', 'Genova');
   await op.waitForSelector('#results li', { timeout: 5000 }).catch(() => {});
@@ -1019,7 +1118,7 @@ await section('Offline areas: the view saved from the dialog, drawn without a co
   check(fromFile > 100 && !missed.length, `offline areas, file opened again: drawn offline (${fromFile} features), ${missed.length} requests failed but the seamarks'${missed.length ? `: ${missed.slice(0, 3).join(' ')}` : ''}`);
   // an area saved before EMODnet's grid was read keeps GEBCO's files alone: its depths and isobaths drawn
   // from those rather than not at all, and a click there gives the depth and names no grid
-  await op.evaluate(async () => { for (const id of (await caches.keys()).filter((k) => k.startsWith('pack-'))) { const c = await caches.open(id); for (const r of await c.keys()) if (r.url.includes('/emodnet-2024/')) await c.delete(r); } });
+  await op.evaluate(async () => { for (const id of (await caches.keys()).filter((k) => k.startsWith('pack-'))) { const c = await caches.open(id); for (const r of await c.keys()) if (/\/(emodnet-2024|depth-origins-[\d-]+)\//.test(r.url)) await c.delete(r); } });
   await op.reload();
   await op.waitForFunction(() => window.map?.isStyleLoaded?.(), null, { timeout: 60000 });
   await op.evaluate(() => map.jumpTo({ zoom: 12, center: [9.85, 44.08] }));

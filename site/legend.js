@@ -42,9 +42,13 @@ function head(el, text, sub, noData, height) {
     if (below) g.fillText(sub, BAR.x, 14 + SUB_LINE, W - BAR.x - 4); else g.fillText(sub, BAR.x + w + 6, 14);
   }
   if (below) g.translate(0, SUB_LINE);
-  if (noData) { // noData: { colour, label }, a key on a row of its own below the bar
+  if (noData) { // noData: { colour, hatch, label }, a key on a row of its own below the bar
     g.fillStyle = noData.colour;
     g.fillRect(BAR.x, H + 1, 14, 9);
+    g.save(); g.beginPath(); g.rect(BAR.x, H + 1, 14, 9); g.clip(); // its hatch, as the map's (clip.js hatched)
+    g.strokeStyle = noData.hatch; g.lineWidth = 1.5; g.beginPath();
+    for (let x = BAR.x - 2; x < BAR.x + 24; x += 6) { g.moveTo(x, H + 1); g.lineTo(x - 9, H + 10); }
+    g.stroke(); g.restore();
     g.strokeStyle = INK; g.lineWidth = 1; g.strokeRect(BAR.x + 0.5, H + 1.5, 13, 8);
     g.fillStyle = SOFT; g.font = '10px system-ui, sans-serif';
     g.fillText(noData.label, BAR.x + 20, H + 9.5);
@@ -77,18 +81,21 @@ function ticks(g, marks) {
 
 // Each draws a legend titled text on canvas el and returns its aria text, "<text> legend: …".
 
-// Continuous ramp; stops sit at equal widths (the axis is not linear); unit: the stops', in words
-export function drawRamp(el, text, sub, stops, unit, noData) {
+// Continuous ramp; stops sit at equal widths (the axis is not linear); unit: the stops', in words.
+// bands: each colour flat, from its stop to the next (the last one's from it on: a block of its own)
+export function drawRamp(el, text, sub, stops, unit, noData, bands = false) {
   const g = head(el, text, sub, noData);
-  const n = stops.length - 1, seg = BAR.w / n;
+  const n = stops.length - (bands ? 0 : 1), seg = BAR.w / n;
   for (let i = 0; i < n; i++) {
+    if (bands) { g.fillStyle = stops[i][1]; g.fillRect(BAR.x + i * seg, BAR.y, seg + 0.5, BAR.h); continue; }
     const gr = g.createLinearGradient(BAR.x + i * seg, 0, BAR.x + (i + 1) * seg, 0);
     gr.addColorStop(0, stops[i][1]);
     gr.addColorStop(1, stops[i + 1][1]);
     g.fillStyle = gr;
     g.fillRect(BAR.x + i * seg, BAR.y, seg + 0.5, BAR.h);
   }
-  ticks(g, stops.map(([d], i) => [BAR.x + i * seg, i === n ? `${d}+` : `${d}`, i === 0 ? 'left' : i === n ? 'right' : 'center']));
+  const last = stops.length - 1;
+  ticks(g, stops.map(([d], i) => [BAR.x + i * seg, i === last ? `${d}+` : `${d}`, i === 0 ? 'left' : i === last && !bands ? 'right' : 'center']));
   return `${text} legend: ${stops.map(([d]) => d).join(', ')} ${unit}`;
 }
 
@@ -118,23 +125,26 @@ export function drawColormap(el, text, sub, entries, open, log) {
   return `${text} legend${sub ? `, ${sub}` : ''}`;
 }
 
-// Classes of a categorical layer ([{ label, colour, stroke, line, casing, dash, image }]): how each is
+// Classes of a categorical layer ([{ label, colour, stroke, line, casing, dash, width, image }]): how each is
 // drawn and its name, two to a row, or one where a name is too long for half the width. A fill
-// (colour) with its outline (stroke, or ink); a line (line: true, dashed as dash says) on its casing colour if any; a
-// point's symbol (image, a loaded picture), beside the fill when there are both
-export function drawClasses(el, text, sub, classes) {
+// (colour) with its outline (stroke, or ink); a line (line: true, dashed as dash says) on its casing colour if any, or, where
+// width gives the map's own, as the map draws it and long enough for two of its gaps; a
+// point's symbol (image, a loaded picture), beside the fill when there are both. foot: a line of words under them
+export function drawClasses(el, text, sub, classes, foot = '') {
   const g0 = el.getContext('2d');
   g0.font = '10px system-ui, sans-serif';
-  const room = (c) => 17 + (c.image && (c.colour || c.line) ? 14 : 0);
+  const room = (c) => (c.width ? 35 : 17) + (c.image && (c.colour || c.line) ? 14 : 0);
   const cols = classes.every((c) => g0.measureText(c.label).width <= 108 - room(c)) ? 2 : 1;
-  const g = head(el, text, sub, null, 24 + Math.ceil(classes.length / cols) * 14);
+  const g = head(el, text, sub, null, 24 + (Math.ceil(classes.length / cols) + !!foot) * 14);
   g.font = '10px system-ui, sans-serif';
+  if (foot) { g.fillStyle = SOFT; g.fillText(foot, BAR.x, 28.5 + Math.ceil(classes.length / cols) * 14, 220); }
   classes.forEach((c, i) => {
-    const { label, colour, stroke, line, casing, image, dash } = c;
+    const { label, colour, stroke, line, casing, image, dash, width } = c;
     const x = BAR.x + (i % cols) * 112, y = 20 + Math.floor(i / cols) * 14;
     if (line) { // a line, on its casing if it has one
-      g.setLineDash(dash ? dash.map((d) => d / 2) : []); // its dashes, at half size: a 12 px swatch shows the pattern
-      for (const [col, w] of [[casing, 5], [colour, casing ? 2 : 3]]) if (col) { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x, y + 4.5); g.lineTo(x + 12, y + 4.5); g.stroke(); }
+      const drawn = (col, w, pattern = []) => { if (!col) return; g.setLineDash(pattern); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x, y + 4.5); g.lineTo(x + (width ? 30 : 12), y + 4.5); g.stroke(); };
+      const half = dash?.map((d) => d / 2); // its dashes, at half size: a 12 px swatch shows the pattern
+      drawn(casing, width ? 9 : 5, width ? [] : half); drawn(colour, width ?? (casing ? 2 : 3), width ? dash?.map((d) => d * width) : half);
       g.setLineDash([]);
     } else if (colour) {
       g.fillStyle = '#ffffff'; // a translucent fill as on the white sea
@@ -147,7 +157,7 @@ export function drawClasses(el, text, sub, classes) {
     g.fillStyle = INK;
     g.fillText(label, x + room(c), y + 8.5, (cols === 2 ? 108 : 220) - room(c));
   });
-  return `${text} legend: ${classes.map((c) => c.label).join(', ')}`;
+  return `${text} legend: ${[...classes.map((c) => c.label), foot].filter(Boolean).join(', ')}`;
 }
 
 // A WMS's legend as JSON (GeoServer's GetLegendGraphic, format=application/json) → classes for

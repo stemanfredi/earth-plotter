@@ -48,6 +48,15 @@ against the sea polygons of the base map's own tile at each zoom
 (`site/isobaths.js`): the raster says how deep, the vector says where the
 sea is, and a line ends on the shore as the map draws it.
 
+**The map says how it knows.** How each depth was obtained is read from a
+store beside each grid (`site/origin.js`: the share of a cell's water that was
+measured, counted on the grid's own cells at every level), from the same level as
+the depths (`readAt` in `site/clip.js`: one level of the grids for the shading,
+the isobaths and the relief; from zoom 9 the grids' own cells) and drawn on the
+map's face: isobaths solid or broken, *Only what was measured* as paper over what nobody measured. All are made in the
+clipping worker with the tiles they belong to
+([depths.md](depths.md#what-the-map-says-at-rest)).
+
 **Depths as data, not pictures.** Depth layers that come as images from their
 providers are not used for the sea, because their land is baked in and cannot
 be cut away. Reading the grid itself (`site/zarr.js`, a small Zarr reader
@@ -129,6 +138,7 @@ once, in the page's About dialog (`site/index.html`); the README sums it up.
 | The frame: the bar, the side panels, a phone's sheet | `site/frame.js` |
 | A layer: its sources, variants, legend, credits | `site/catalog.js`, then `site/style.js` |
 | Elevation tiles, the coastline cut, inland water; isobaths | `site/clip.js`, `site/gebco.js`, `site/isobaths.js` |
+| How a depth was obtained: the lines' two kinds, the layer Only what was measured, a click | `site/origin.js`, `splitByKind` in `site/isobaths.js` |
 | Copernicus layers, their times and depths | `site/cmems.js`, `site/values.js` |
 | Satellite: Esri's imagery and the visitor's key; the national aerial photos, cut to each country | `site/esri.js`, `site/ortho.js` |
 | Readers and writers: Zarr, GeoTIFF, zip (both ways), PNG (written) | `site/zarr.js`, `site/geotiff.js`, `site/zip.js`, `site/png.js` |

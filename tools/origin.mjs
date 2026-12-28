@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // How each depth the page draws was obtained: two stores and a list, read beside the depths' own
-// (site/origin.js). Published as plain files at geodata.earthplotter.org/depth-origins-2026-12/.
+// (site/origin.js). Published as plain files at geodata.earthplotter.org/depth-origins-2026-12-28/.
 //
 //   node tools/origin.mjs download DIR                          what EMODnet says of each cell, into DIR/raw (resumable)
-//   node tools/origin.mjs references DIR                        DIR/depth-origins-2026-12/references.json: the surveys and grids it names
-//   node tools/origin.mjs build DIR EMODNET_DIR GEBCO_DIR       DIR/depth-origins-2026-12/{emodnet-2024,gebco-2026}.zarr
+//   node tools/origin.mjs references DIR                        DIR/depth-origins-2026-12-28/references.json: the surveys and grids it names
+//   node tools/origin.mjs build DIR EMODNET_DIR GEBCO_DIR       DIR/depth-origins-2026-12-28/{emodnet-2024,gebco-2026}.zarr
 //          [emodnet|gebco] [--workers N]                        one of the two alone
 //   node tools/origin.mjs verify DIR EMODNET_DIR GEBCO_DIR      every chunk there; shares counted again from the cells, at random
 //   node tools/origin.mjs service DIR EMODNET_DIR [N] [SEED]    N random cells asked of EMODnet's own point service, one at a time
@@ -13,7 +13,9 @@
 // The rule: a depth is followed to where its publisher took it from.
 //   EMODnet names a survey       measured; where its flag says interpolated, measured if the cell holds at least one
 //                                delivered value (its value_count), else estimated
-//   EMODnet names a grid made by others (GEBCO, IBCAO, …)       what GEBCO's type code says of the place
+//   EMODnet names a grid made by others (GEBCO, IBCAO, a country's, …)       what GEBCO's type code says of the place; but where
+//                                EMODnet's flag says interpolated and the cell holds no delivered value, estimated (GEBCO's
+//                                own grid of 2024 apart: always flagged, and its code is of that very depth)
 //   the depth is GEBCO's         GEBCO's type code
 //   nothing says                 not stated
 // A delivered value is a sounding or a node of the survey's own grid: EMODnet does not tell them apart.
@@ -46,7 +48,7 @@ import { lru } from '../site/net.js';
 import { MEASURED, SATELLITE, ESTIMATED, UNSTATED, GEBCOS, classOfCode } from '../site/catalog.js';
 import { bloscEncode } from './gebco.mjs';
 
-export const RELEASE = 'depth-origins-2026-12';
+export const RELEASE = 'depth-origins-2026-12-28';
 const DTM = 'https://s3.waw3-1.cloudferro.com/emodnet/emodnet_bathymetry/14157/bathymetry_dtm_2024.zarr', VARS = ['cdi_index', 'value_count'];
 const AGENT = { 'user-agent': 'bathymetry-origin/1.0' };
 const LEVELS = 7, SHARES = ['measured', 'estimated', 'satellite'], NONE = -1, FROM_GEBCO = 3; // (source.zarr's value, tools/emodnet.mjs)
@@ -62,6 +64,7 @@ export const kindOf = (name) => (name.includes(':CDI:') ? SURVEY : /GEBCO/.test(
 export function classOf(kind, flagged, values, code) {
   if (kind === NOTHING) return UNSTATED;
   if (kind === SURVEY) return !flagged || values > 0 ? MEASURED : ESTIMATED;
+  if (kind === COMPILED && flagged && !(values > 0)) return ESTIMATED; // GEBCO may have a sounding there: this depth is not it
   return classOfCode(code) || UNSTATED;
 }
 // a share as a whole per cent, 0 and 100 kept for none and all

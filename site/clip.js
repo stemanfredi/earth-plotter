@@ -509,22 +509,24 @@ export function clipper({ template, mode, omtTileJson, remember = true, grid = n
     // for its files alone (an area being saved): what a click there reads
     async cells(z, x, y) { await ownCells(z, x, y, grid); return new Uint8Array(0); },
     // the shares of a view (origin.js viewShares), as numbers in a row; none with no sea in it
-    async shares(box, zoom) { return Float64Array.from(Object.values(await viewShares(box, zoom, grid) ?? {})); },
+    async shares(box, zoom) { return Float64Array.from(Object.values(await viewShares(box, zoom, grid, async (z, x, y) => (await elevation(z, x, y)).h) ?? {})); },
     // the tile of Only what was measured: paper over the depth shading's colours, as opaque as the share of the
     // pixel's cells that were not measured, so that a ship's track narrower than a pixel is as faint as
     // it is thin; none from CLEAR per cent measured up (across whole seas EMODnet flags one column of
     // cells in nine interpolated: at small zooms, stripes). Close in, where cells are wider than pixels, the mean
     // over a cell's width: a soft edge, not steps. The shore beyond the grid's water has the share of the water
-    // beside it, as it has its depth. Water with no depth at all keeps its hatch. All paper where the
-    // shares cannot be read (an offline area saved before the page read them): never measured by default
-    async paper(z, x, y, signal) {
+    // beside it, as it has its depth. Water with no depth at all keeps its hatch. Fails where the
+    // shares cannot be read: blankPaper is then drawn, never the depths' colours (app.js), all paper: not measured by default
+    async paper(z, x, y, signal, blank = false) {
       const cell = cellPixels(z, x, y, grid), more = Math.ceil(1.5 * cell), side = SIZE + 2 * more;
-      const [{ h: e }, share] = await Promise.all([elevation(z, x, y, 1, signal), shareTile('measured', z, x, y, grid, more).catch(() => null)]);
+      const [{ h: e }, share] = await Promise.all([elevation(z, x, y, 1, signal), blank ? null : shareTile('measured', z, x, y, grid, more)]);
+      if (!share && !blank) throw new Error('how the depths were obtained could not be read');
       const img = new ImageData(SIZE, SIZE), [r, g, b] = rgbOf(PAPER), over = share && windowMean(share, side, cell), beside = share && windowMean(share, side, 3 * cell);
       const measured = (i, j) => { const s = share[j * side + i]; return s < 0 ? beside(i + 0.5, j + 0.5) : z > CELLS_MIN ? over(i + 0.5, j + 0.5) : s; };
       for (let k = 0, q = 0; k < e.length; k++, q += 4) if (e[k] < 0) { img.data[q] = r; img.data[q + 1] = g; img.data[q + 2] = b; img.data[q + 3] = Math.round(255 * (1 - Math.min(1, (share ? measured((k % SIZE) + more, Math.floor(k / SIZE) + more) : 0) / CLEAR))); }
       return createImageBitmap(img);
     },
+    blankPaper(z, x, y, signal) { return this.paper(z, x, y, signal, true); },
     // the sea's metres as the raster-dem tile draws them (a click: what the map shows there): NaN on land, Infinity on
     // water drawn hatched, whose depth is not known
     async shown(z, x, y) { return (await elevation(z, x, y)).h.map((v) => (v < 0 ? v : v === NO_DEPTH_M ? Infinity : NaN)); },
@@ -592,7 +594,7 @@ export function workerClipper({ template, mode, omtTileJson, grid = null, name =
     },
     getTile: async (url, ac) => ({ data: { elevation: await ask({ mode: name, op: 'contourElevation', zxy: zxy(url) }, ac?.signal) } }),
     // the tiles made whole in the worker: pictures, and vector tiles as their bytes
-    ...Object.fromEntries(['relief', 'paper'].map((op) => [op, async (params, abortController) => ({ data: await ask({ mode: name, op, zxy: zxy(params.url) }, abortController?.signal) })])),
+    ...Object.fromEntries(['relief', 'paper', 'blankPaper'].map((op) => [op, async (params, abortController) => ({ data: await ask({ mode: name, op, zxy: zxy(params.url) }, abortController?.signal) })])),
     ...Object.fromEntries(['isobaths'].map((op) => [op, async (params, abortController) => ({ data: (await ask({ mode: name, op, zxy: zxy(params.url) }, abortController?.signal)).buffer })])),
     decodeImage: async (data) => ({ width: SIZE, height: SIZE, data: data.elevation }),
     ...Object.fromEntries(['metres', 'shown', 'shares'].map((op) => [op, (...zxy) => ask({ mode: name, op, zxy })])),

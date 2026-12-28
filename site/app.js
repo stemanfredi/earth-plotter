@@ -93,9 +93,18 @@ for (const [dem, clip] of [[landDem, landClip]]) { // the land contours; the iso
   dem.manager.decodeImage = clip.decodeImage;
   dem.setupMaplibre(maplibregl); // registers the contour protocol
 }
-for (const [protocol, op] of [['clip-sea', 'protocol'], ['relief-sea', 'relief'], ['depth-paper', 'paper'], ['isobath', 'isobaths']]) {
+for (const [protocol, op] of [['clip-sea', 'protocol'], ['relief-sea', 'relief'], ['isobath', 'isobaths']]) {
   maplibregl.addProtocol(protocol, (params, ac) => seaOf(params.url)[op](params, ac));
 }
+// the paper of Only what was measured: where how the depths were obtained cannot be read, all paper meanwhile, and asked again (a
+// failed tile would leave the depths' colours, which say measured)
+maplibregl.addProtocol('depth-paper', async (params, ac) => {
+  try { return await seaOf(params.url).paper(params, ac); } catch (e) {
+    if (ac.signal.aborted) throw e;
+    originsUnread('paper');
+    return seaOf(params.url).blankPaper(params, ac);
+  }
+});
 maplibregl.addProtocol('clip-land', landClip.protocol);
 maplibregl.addProtocol('cmems', cmemsTile);
 maplibregl.addProtocol('ortho', orthoTile);
@@ -472,14 +481,30 @@ function depthGrids() {
 }
 
 const shares = lru(4); // a view → promise of its shares (KINDS.origin)
-// whether how the depths were measured could not be read (clip.js isobaths: −1), looked at whenever the map is still: the
-// legend says so, and it is asked again after a while, since those tiles did not fail
-let unread = false, readAgain = 0;
+// How the depths were obtained, not to be read just now: said by the isobaths' legend (their tiles' −1, looked at whenever the map
+// is still), by the paper (above) and by its legend's shares. None of these is a tile that failed, so asked again here, as askAgain does:
+// after 5 s, 10, 20… up to a minute; without a connection, once it is back
+const unread = new Set(); // of 'lines', 'paper', 'shares'
+let originsTimer = 0, originsTries = 0, originsAsked = 0;
+function originsUnread(what) {
+  if (!unread.has(what)) { unread.add(what); if (ready) { renderStatus(); if (what === 'lines') renderLegends(); } }
+  if (!originsTimer && !noConnection()) originsTimer = setTimeout(readOrigins, Math.min(60, 5 * 2 ** originsTries++) * 1000 * (1 + Math.random()));
+}
+function readOrigins() {
+  clearTimeout(originsTimer); originsTimer = 0;
+  if (noConnection() || !unread.size) return;
+  const was = [...unread];
+  unread.clear(); originsAsked++;
+  if (was.includes('lines')) map.refreshTiles('isobaths');
+  if (was.includes('paper')) map.refreshTiles('depth-paper');
+  renderStatus(); renderLegends();
+}
+onConnection(readOrigins);
 map.on('idle', () => {
   depthsCame();
-  const now = state.on.has('isobaths') && map.getZoom() >= KINDS_MIN && map.querySourceFeatures('isobaths', { sourceLayer: 'contours', filter: ['==', ['get', 'measured'], -1] }).length > 0;
-  if (now && !noConnection()) readAgain ||= setTimeout(() => { readAgain = 0; map.refreshTiles('isobaths'); }, 15000 * (1 + Math.random()));
-  if (now !== unread) { unread = now; renderLegends(); }
+  const lines = state.on.has('isobaths') && map.getZoom() >= KINDS_MIN && map.querySourceFeatures('isobaths', { sourceLayer: 'contours', filter: ['==', ['get', 'measured'], -1] }).length > 0;
+  if (lines) originsUnread('lines'); else if (unread.delete('lines')) renderLegends();
+  if (!unread.size && !originsTimer) originsTries = 0;
 });
 const KINDS = {
   // Satellite: EOX's yearly mosaics, or Esri's imagery with the visitor's key, its panel under the
@@ -506,7 +531,7 @@ const KINDS = {
       const ink = isobathInk(), first = (c) => (typeof c === 'string' ? c : first(c[2])); // an ink that changes with the zoom or the depth: the shallows'
       const sample = { line: true, colour: first(ink.line), width: 1, ...(ink === ISOBATH_INK.sat && { casing: '#3a4c5c' }) }; // Satellite's light ink, on the dark it is drawn over
       const rows = [{ label: 'on measured depths', ...sample }, { label: 'approximate', ...sample, dash: ISOBATH_DASH.map((d) => d * 0.8) }]; // (the lines are about 0.8 px wide)
-      const foot = unread ? 'How the depths were obtained: not read here' : '';
+      const foot = unread.has('lines') ? 'How the depths were obtained: not read here' : '';
       return { key: JSON.stringify([rows, foot]), paint: (el) => drawClasses(el, 'Isobaths', '', rows, foot) };
     },
   },
@@ -516,7 +541,7 @@ const KINDS = {
     legend: () => {
       const box = viewBox(), z = map.getZoom(), colour = depthStops().find(([d]) => d >= 200)[1];
       const view = [seaGrid(), z.toFixed(1), ...box.map((v) => v.toFixed(3))].join('|');
-      return { key: `${state.variant.depth}|${view}`, ready: shares(view, () => seaClips[seaGrid()].shares(box, z)).catch(() => null), // not to be read (an offline area): the legend says so
+      return { key: `${state.variant.depth}|${view}|${originsAsked}`, ready: shares(view, () => seaClips[seaGrid()].shares(box, z)).catch(() => { originsUnread('shares'); return null; }), // the legend says so meanwhile
         paint(el, of) {
           if (!of?.length) return drawClasses(el, 'Depths', of ? 'no sea in view' : 'how measured: not read here', [{ label: 'measured', colour }, { label: 'not measured', colour: PAPER }]);
           const [measured, ...others] = [...of].map(Math.round), not = 100 - measured, kinds = others.map((v, k) => [['estimated', 'satellite image', 'not stated'][k], v]);
@@ -789,6 +814,7 @@ function itemStatus(id) {
     if (s && noConnection()) { if (KEPT_SOURCES.has(l.source)) continue; return { cls: 'error', msg: 'No connection: not kept in offline areas' }; }
     if (s) return { cls: s.err ? 'error' : 'partial', msg: s.err ? `not loading: ${s.msg}` : `some tiles failed, asked again by themselves: ${s.msg}` };
   }
+  if (id === 'depthsource' && (unread.has('paper') || unread.has('shares')) && !noConnection()) return { cls: 'partial', msg: 'how some depths were obtained could not be read: blank there, asked again by itself' };
   return null;
 }
 

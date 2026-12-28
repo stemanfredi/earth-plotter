@@ -509,6 +509,7 @@ await section('EMODnet and the depth sources', async () => {
   check(emFiles['raster/gebco-source.tif'] && /type identifier/.test(src?.description || '') && src?.['proj:code'] === 'EPSG:4326'
     && (await em.evaluate(() => /measured \d+ %/.test(document.querySelector('#legends canvas[data-legend=depthsource]')?.getAttribute('aria-label') || ''))),
     `depth sources (GEBCO): drawn with its legend, its codes in the GIS export (${src ? src['proj:shape'].join(' × ') : 'missing'})`);
+  check(!Object.keys(emFiles).some((f) => /vector\/depthsource/.test(f)) && !emItem.assets['vector/depthsource'], 'the GIS export has no vector file for Only what was measured: the shore drawn over it is the base map\'s');
   await em.close();
 });
 
@@ -789,6 +790,26 @@ await section('pictures that fail are asked for again', async () => {
   await spin;
   check(marked && came && !rp.errors.length, `tiles that failed: said (${marked}), asked again and come (${came}), nothing thrown while they were missing ${[...new Set(rp.errors)].join(' | ')}`);
   await rctx.close();
+});
+
+await section('how the depths were obtained, refused for a while', async () => {
+  // the origins' files refused, the depths' not: the sea blank meanwhile, never in colour (which says measured), the row marked;
+  // then all of it by itself, the view not moved: the paper, the lines and the legend's shares
+  const octx = await browser.newContext({ viewport: { width: 1000, height: 700 }, serviceWorkers: 'block' });
+  let down = true;
+  await octx.route(/depth-origins-[\d-]+\/.*\/\d+\.\d+$/, (r) => (down ? r.fulfill({ status: 429, headers: { 'access-control-allow-origin': '*' } }) : r.continue()));
+  const mp = await open('#v=8/42.8/9.4&on=chart,coastline,depth,isobaths,depthsource,legend', octx, 'layers', ['sea']);
+  const says = () => mp.evaluate(() => [document.querySelector('.item:has(#i-depthsource)').className, document.querySelector('.item:has(#i-depthsource)').title, document.querySelector('#legends canvas[data-legend=depthsource]')?.getAttribute('aria-label')].join(' | '));
+  const marked = await until(mp, () => /partial/.test(document.querySelector('.item:has(#i-depthsource)').className) && /: measured, not measured$/.test(document.querySelector('#legends canvas[data-legend=depthsource]')?.getAttribute('aria-label')), null, 30000), was = await says();
+  // a place EMODnet surveyed (west of Corsica): paper while refused, the depth's blue after
+  const colourAt = () => mp.evaluate(() => new Promise((done) => { map.once('render', () => { const gl = map.getCanvas(), c = document.createElement('canvas'); c.width = gl.width; c.height = gl.height; const g = c.getContext('2d'); g.drawImage(gl, 0, 0); const q = map.project([8.2, 42.6]), d = gl.width / map.getContainer().clientWidth; done([...g.getImageData(Math.round(q.x * d), Math.round(q.y * d), 1, 1).data].slice(0, 3)); }); map.triggerRepaint(); }));
+  const blank = await colourAt();
+  down = false;
+  const came = await until(mp, () => !/partial|error/.test(document.querySelector('.item:has(#i-depthsource)').className) && /measured \d+ %/.test(document.querySelector('#legends canvas[data-legend=depthsource]')?.getAttribute('aria-label')), null, 90000);
+  await settled(mp);
+  const after = await colourAt();
+  check(marked && blank[0] > 235 && came && after[0] < 180 && !mp.errors.length, `the origins refused: blank (${blank}), marked (${was}); then by itself (${came}): ${after}, ${await says()} ${mp.errors.join(' | ')}`);
+  await octx.close();
 });
 
 await section('Esri\'s imagery with the visitor\'s key: checked first, sent only to Esri, with the page\'s origin', async () => {

@@ -23,12 +23,16 @@ async function withShares(fn) {
   };
   try { await fn(); } finally { globalThis.fetch = was; }
 }
+const SEA = async () => new Float32Array(TILE * TILE).fill(-10);
 test('shares of a view: of its sea alone, by kind, what is left not stated; across the antimeridian; none with no sea', () => withShares(async () => {
   const whole = (s) => s && Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Math.round(v)])), half = { measured: 50, estimated: 30, satellite: 15, unstated: 5 };
-  assert.deepEqual(whole(await viewShares([-10, -10, 10, 10], 1, 'gebco')), half);
-  assert.deepEqual(whole(await viewShares([170, -10, 190, 10], 1, 'gebco')), half);
-  assert.deepEqual(whole(await viewShares([-20, 30, -10, 60], 1, 'gebco')), { measured: 100, estimated: 0, satellite: 0, unstated: 0 });
-  assert.equal(await viewShares([-10, 60, 10, 70], 1, 'gebco'), null);
+  assert.deepEqual(whole(await viewShares([-10, -10, 10, 10], 1, 'gebco', SEA)), half);
+  assert.deepEqual(whole(await viewShares([170, -10, 190, 10], 1, 'gebco', SEA)), half);
+  assert.deepEqual(whole(await viewShares([-20, 30, -10, 60], 1, 'gebco', SEA)), { measured: 100, estimated: 0, satellite: 0, unstated: 0 });
+  assert.equal(await viewShares([-10, 60, 10, 70], 1, 'gebco', SEA), null);
+  // counted only where the map draws a depth: land west of 0° (a polder the grid has water in) leaves the east's shares alone
+  const eastOnly = async (z, x) => new Float32Array(TILE * TILE).fill(x >= 2 ** (z - 1) ? -10 : 1);
+  assert.deepEqual(whole(await viewShares([-10, -10, 10, 10], 1, 'gebco', eastOnly)), { measured: 0, estimated: 60, satellite: 30, unstated: 10 });
 }));
 test('shareTile: a tile with a margin, going round the world', () => withShares(async () => {
   const t = await shareTile('measured', 0, 0, 0, 'gebco', 4), side = TILE + 8, at = (i, j) => t[(j + 4) * side + i + 4];
@@ -43,10 +47,10 @@ test('close in, the shares are the cells\' own classes: all or none', () => with
 test('classAt: whose the depth is and how it was obtained, by the type code of its cell', () => withShares(async () => {
   assert.deepEqual([await classAt(-10, 0), await classAt(10, 0), await classAt(10, 60, 'gebco')], [{ by: 'gebco', cls: MEASURED }, { by: 'gebco', cls: ESTIMATED }, { by: 'gebco', cls: 0 }]);
 }));
-test('the rule (tools/origin.mjs): a survey is measured unless flagged with no value in the cell; a grid of others\' is what GEBCO\'s code says', () => {
+test('the rule (tools/origin.mjs): a survey is measured unless flagged with no value in the cell; a grid of others\' is what GEBCO\'s code says, but estimated where flagged with none', () => {
   const survey = kindOf('SDN:CDI:LOCAL:145_x'), old = kindOf('SDN:CPRD:LOCAL:GEBCO2024'), other = kindOf('SDN:CPRD:LOCAL:543_IBCAO_5');
   assert.equal(new Set([survey, old, other]).size, 3);
-  assert.deepEqual([classOf(survey, false, 0, 40), classOf(survey, true, 3, 40), classOf(survey, true, 0, 11), classOf(other, false, 9, 40), classOf(old, true, 0, 11), classOf(other, false, 0, 0), classOf(0, false, 5, 11)], [1, 1, 3, 3, 1, 4, 4]);
+  assert.deepEqual([classOf(survey, false, 0, 40), classOf(survey, true, 3, 40), classOf(survey, true, 0, 11), classOf(other, false, 9, 40), classOf(other, true, 0, 11), classOf(other, true, 2, 11), classOf(old, true, 0, 11), classOf(other, false, 0, 0), classOf(0, false, 5, 11)], [1, 1, 3, 3, 3, 1, 1, 4, 4]);
   assert.deepEqual([pct(0, 0), pct(0, 9), pct(9, 9), pct(1, 9999), pct(9998, 9999)], [-1, 0, 100, 1, 99]);
 });
 test('EMODnet\'s store says both how a depth was obtained and whose it is: its own water is not GEBCO\'s', async () => {

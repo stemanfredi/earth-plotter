@@ -14,7 +14,7 @@
 //   ownCells     the files a click in a tile reads of it
 //   viewShares   the shares over a view (the legend)
 import { gebcoStore, gridOf, gridTile, levelFor, blockOf, inside, tileIn, pixelIn, cellPixels, EDGE } from './gebco.js';
-import { GEBCO_TID, ORIGIN, MEASURED, SATELLITE, ESTIMATED, GEBCOS, classOfCode } from './catalog.js';
+import { GEBCO_TID, ORIGIN, MEASURED, SATELLITE, ESTIMATED, GEBCOS, DEM_SEA_MAX, classOfCode } from './catalog.js';
 import { windowMean } from './isobaths.js';
 import { latOf, tileXY, tileBounds, TILE, D2R } from './geo.js';
 
@@ -87,21 +87,27 @@ export async function ownCells(z, x, y, grid = null) {
 
 // The shares of the sea in a view, [west, south, east, north] (its longitudes may run past 180°), in per
 // cent: { measured, estimated, satellite, unstated }, or null with no sea in it. From the few tiles that
-// cover it, each pixel weighed by its area on the ground
-export async function viewShares([w, s, e, n], zoom, grid) {
+// cover it, each pixel weighed by its area on the ground, and counted only where the map draws a depth: a grid has water where
+// the map has land (polders, ice shelves). drawn(z, x, y): the depths as the shading's tile has them (clip.js), 256 px
+export async function viewShares([w, s, e, n], zoom, grid, drawn) {
   const z = Math.max(0, Math.floor(zoom) - 1), N = 2 ** z, a = tileXY(0, n, z).y, b = tileXY(0, s, z).y, x0 = ((w + 180) / 360) * N, x1 = ((e + 180) / 360) * N;
   const KINDS = ['measured', 'estimated', 'satellite'], sum = { measured: 0, estimated: 0, satellite: 0 }, jobs = [];
+  const up = Math.min(z + 2, DEM_SEA_MAX) - z, f = 2 ** up; // the tiles the shading draws at this zoom, already cut: f × f to one of these
   let sea = 0;
   for (let y = Math.max(0, Math.floor(a)); y <= Math.min(N - 1, Math.floor(b)); y++) for (let x = Math.floor(x0); x <= Math.floor(Math.min(x1, x0 + N)); x++) jobs.push([x, y]);
   await Promise.all(jobs.map(async ([x, y]) => {
-    const t = await Promise.all(KINDS.map((k) => shareTile(k, z, ((x % N) + N) % N, y, grid)));
+    const wx = ((x % N) + N) % N, t = await Promise.all(KINDS.map((k) => shareTile(k, z, wx, y, grid)));
     if (t.includes(null)) throw new Error('how the depths were measured could not be read');
+    const cuts = await Promise.all(Array.from({ length: f * f }, (_, k) => {
+      const i = k % f, j = Math.floor(k / f), inView = x + (i + 1) / f > x0 && x + i / f < x1 && y + (j + 1) / f > a && y + j / f < b;
+      return inView ? drawn(z + up, wx * f + i, y * f + j) : null;
+    }));
     for (let j = 0; j < TILE; j++) {
-      const Y = y + (j + 0.5) / TILE, area = Math.cos(latOf(Y / N) * D2R) ** 2;
+      const Y = y + (j + 0.5) / TILE, area = Math.cos(latOf(Y / N) * D2R) ** 2, J = Math.floor((j + 0.5) * f);
       if (Y < a || Y > b) continue;
       for (let i = 0; i < TILE; i++) {
-        const X = x + (i + 0.5) / TILE, p = j * TILE + i;
-        if (X < x0 || X > x1 || !(t[0][p] >= 0)) continue;
+        const X = x + (i + 0.5) / TILE, p = j * TILE + i, I = Math.floor((i + 0.5) * f);
+        if (X < x0 || X > x1 || !(t[0][p] >= 0) || !(cuts[Math.floor(J / TILE) * f + Math.floor(I / TILE)]?.[(J % TILE) * TILE + (I % TILE)] < 0)) continue;
         sea += area;
         KINDS.forEach((k, q) => { sum[k] += area * t[q][p]; });
       }

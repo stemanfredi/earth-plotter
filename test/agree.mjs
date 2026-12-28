@@ -30,13 +30,13 @@ const place = (g, lon, lat) => [Math.floor((GRID[g].north - lat) / GRID[g].cell)
 const deep = (lon, lat) => Math.max(Math.min(lon + 36, 43 - lon, lat - 30, 90 - lat), Math.min(lon + 36, -5 - lon, lat - 27, 31 - lat)); // how far inside EMODnet's area, degrees
 const caspian = (lon, lat) => (lon >= 46.5 && lon <= 55.2 && lat >= 36.5 && lat <= 47.4 ? -28 : 0);
 const MEASURED = 1, WORD = { 0: null, 1: 'measured', 2: 'from a satellite image', 3: 'estimated', 4: 'origin not stated' };
-const classOf = (code) => (code >= 10 && code <= 15 || code === 17 || code === 48 ? 1 : code === 16 ? 2 : code >= 40 && code <= 47 ? 3 : 4);
+const classOf = (code) => (code >= 10 && code <= 15 || code === 17 ? 1 : code === 16 ? 2 : code >= 40 && code <= 48 ? 3 : 4);
 const lonIn = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
 // what the cell at a place says: { by, z (from its own surface), cls (0: no water) }; grid: the one chosen in the page
 async function truth(lon, lat, grid) {
   lon = lonIn(lon);
   if (grid !== 'gebco' && deep(lon, lat) >= 0.125) {
-    const [r, c] = place('emodnet', lon, lat), [z, v] = await Promise.all([cellOf('emodnet-2024/elevation.zarr', 'elevation', r, c), cellOf('depth-origins-2026-12/emodnet-2024.zarr', 'class', r, c)]);
+    const [r, c] = place('emodnet', lon, lat), [z, v] = await Promise.all([cellOf('emodnet-2024/elevation.zarr', 'elevation', r, c), cellOf('depth-origins-2026-12-28/emodnet-2024.zarr', 'class', r, c)]);
     return { by: v > 4 ? 'gebco' : 'emodnet', z, cls: v > 4 ? v - 4 : v };
   }
   const [r, c] = place('gebco', lon, lat), [z, code] = await Promise.all([cellOf('gebco-2026/elevation.zarr', 'elevation', r, c), cellOf('gebco-2026/tid.zarr', 'tid', r, c)]), d = z - caspian(lon, lat);
@@ -55,22 +55,22 @@ async function share([w, s, e, n], grid, k) {
   const cls = (await Promise.all(jobs)).filter((t) => t.cls > 0);
   return cls.length ? (100 * cls.filter((t) => t.cls === MEASURED).length) / cls.length : null;
 }
-// every cell of the box [w, s, e, n], weighed by its area: the shares of its water, per cent, of each class; null: no water
-async function viewCount([w, s, e, n], grid) {
+// every cell of the box [w, s, e, n] where the map draws a depth (water(lon, lat)), weighed by its area: the shares of its water, per cent, of each class; null: no water
+async function viewCount([w, s, e, n], grid, water) {
   const by = grid !== 'gebco' && deep((w + e) / 2, (s + n) / 2) >= 0.125 ? 'emodnet' : 'gebco', { cell, north, west } = GRID[by], lonAt = (c) => west + (c + 0.5) * cell, latAt = (r) => north - (r + 0.5) * cell;
   const rows = [Math.floor((north - n) / cell), Math.floor((north - s) / cell)], cols = [Math.floor((w - west) / cell), Math.floor((e - west) / cell)], sum = {}; let sea = 0;
   // a view the area's edge crosses holds cells of both: place by place
   if (grid !== 'gebco' && [w, e].some((x) => [s, n].some((y) => (deep(x, y) >= 0.125 ? 'emodnet' : 'gebco') !== by))) return null;
   for (let r = rows[0]; r <= rows[1]; r++) {
     const a = Math.cos(latAt(r) * D2R), line = await Promise.all(Array.from({ length: cols[1] - cols[0] + 1 }, (_, i) => truth(lonAt(cols[0] + i), latAt(r), grid)));
-    for (const q of line) if (q.cls > 0) { sea += a; sum[q.cls] = (sum[q.cls] ?? 0) + a; }
+    for (const [i, q] of line.entries()) if (q.cls > 0 && water(lonAt(cols[0] + i), latAt(r))) { sea += a; sum[q.cls] = (sum[q.cls] ?? 0) + a; }
   }
   return sea ? { measured: (100 * (sum[1] ?? 0)) / sea, estimated: (100 * (sum[3] ?? 0)) / sea } : null;
 }
 const latOf = (Y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * Y))) / D2R, yOf = (lat) => (1 - Math.asinh(Math.tan(lat * D2R)) / Math.PI) / 2;
 
 // ---- the places ------------------------------------------------------------------------------------
-const KNOWN = [['White Sea', 65.409, 38.159], ['Lofoten', 71.430, 10.159], ['Fram Strait', 78.375, -1.136], ['Naples', 40.60, 14.10], ['Salamis', 37.95, 23.40], ['North Sea', 54.5, 3.0], ['South Pacific', -24.93, -125.60], ['Antarctica', -65.827, 81.527], ['Wadden Sea', 53.75, 8.05]];
+const KNOWN = [['White Sea', 65.409, 38.159], ['Lofoten', 71.430, 10.159], ['Fram Strait', 78.375, -1.136], ['Naples', 40.60, 14.10], ['Salamis', 37.95, 23.40], ['North Sea', 54.5, 3.0], ['South Pacific', -24.93, -125.60], ['Antarctica', -65.827, 81.527], ['Wadden Sea', 53.75, 8.05], ['The Hague, beside polders', 52.12, 4.18], ['McMurdo, beside an ice shelf', -77.62, 166.2]];
 // views whose picture alone is read: water the base map has twice, as sea and as river, from the zoom it does
 const VIEWS = [['Rio de la Plata', 8, -35.2, -56.5], ['Chesapeake', 9, 37.6, -76.1], ['Elbe', 9, 53.95, 8.9]];
 const places = KNOWN.map(([name, lat, lon]) => ({ name, lat, lon, grid: 'emodnet', known: true }));
@@ -142,8 +142,14 @@ async function ask(page, p) {
       return { z, depth: m[j * 256 + i], paper: g.getImageData(i, j, 1, 1).data[3], X: (x + (i + 0.5) / 256) / 2 ** z, Y: (y + (j + 0.5) / 256) / 2 ** z };
     };
     const b = map.getBounds();
+    // where the shading draws a depth, a point every quarter of its tiles' pixels: { x0, y0, w, h, on } in pixels of zoom Z + 1
+    const waterIn = async () => {
+      const z = Z + 1, a = tileXY(b.getWest(), b.getNorth(), z), c = tileXY(b.getEast(), b.getSouth(), z), x0 = Math.floor(a.x), y0 = Math.floor(a.y), w = Math.floor(c.x) - x0 + 1, h = Math.floor(c.y) - y0 + 1, on = [];
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const m = await clip.shown(z, x0 + i, y0 + j); let bits = ''; for (let k = 0; k < m.length; k++) bits += m[k] < 0 ? '1' : '0'; on.push(bits); }
+      return { z, x0, y0, w, on };
+    };
     const lines = map.querySourceFeatures('isobaths', { sourceLayer: 'contours' }).flatMap((f) => (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).map((c) => ({ ele: f.properties.ele, measured: f.properties.measured, c })));
-    return { lines, near: await pixel(Z + 1), far: [await pixel(4), await pixel(7)], view: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()] };
+    return { lines, near: await pixel(Z + 1), far: [await pixel(4), await pixel(7)], view: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], water: await waterIn(b) };
   }, { ...p, Z });
 
   // the shading's depth, among the cells round the place; the paper, from the cell alone (near) or its coarser cell's count (far)
@@ -152,7 +158,7 @@ async function ask(page, p) {
     const [lo, hi] = await range(p.lon, p.lat, p.grid, 3);
     count('shading: the depth is that of the cells there', near.depth >= lo - 1 && near.depth <= Math.max(hi, -1) + 1, p, `${near.depth.toFixed(1)}, the cells ${lo} to ${hi}`);
     // (close in the paper is the mean over a cell's width: whole or none only where the cells beside say the same)
-    const lon0 = near.X * 360 - 180, lat0 = latOf(near.Y), c = 1.2 * GRID[p.grid !== 'gebco' && deep(p.lon, p.lat) >= 0.125 ? 'emodnet' : 'gebco'].cell;
+    const lon0 = near.X * 360 - 180, lat0 = latOf(near.Y), c = GRID[p.grid !== 'gebco' && deep(p.lon, p.lat) >= 0.125 ? 'emodnet' : 'gebco'].cell;
     const at = await truth(lon0, lat0, p.grid), beside = await Promise.all([-c, 0, c].flatMap((a) => [-c, 0, c].map((b) => truth(lon0 + a, lat0 + b, p.grid)))), alike = beside.every((q) => q.cls > 0 && (q.cls === MEASURED) === (at.cls === MEASURED)), blank = at.cls === MEASURED ? 0 : 255;
     if (alike && Math.abs(deep(p.lon, p.lat) - 0.125) > 0.002) count('Only what was measured: paper where the cells were not measured, none where they were', near.paper === blank, p, `opacity ${near.paper}, the cell ${WORD[at.cls]}`);
   }
@@ -199,7 +205,7 @@ async function ask(page, p) {
   let legend = null;
   for (let k = 0; k < 75 && !legend; k++) { if (k) await page.waitForTimeout(200); legend = await page.evaluate(() => { const t = document.querySelector('#legends [data-legend=depthsource]')?.getAttribute('aria-label'); return /measured \d+ %/.test(t) ? [...t.matchAll(/(?<!not )(measured|estimated) (\d+) %/g)].map((m) => [m[1], +m[2]]) : null; }); if (k === 0 && !legend) late.push(p.name); }
   came.push(await page.evaluate(() => window.legendAt ?? NaN));
-  const says = Object.fromEntries(legend ?? []), real = await viewCount(drawn.view, p.grid);
+  const says = Object.fromEntries(legend ?? []), seas = drawn.water, real = await viewCount(drawn.view, p.grid, (lon, lat) => { const n = 2 ** seas.z, X = ((lon + 180) / 360) * n, Y = yOf(lat) * n, i = Math.floor(X) - seas.x0, j = Math.floor(Y) - seas.y0; return seas.on[j * seas.w + i]?.[Math.floor((Y % 1) * 256) * 256 + Math.floor((X % 1) * 256)] === '1'; });
   if (real) count('legend: the shares of the view are the cells\'', Math.abs(says.measured - real.measured) <= 2 && Math.abs((says.estimated ?? 0) - real.estimated) <= 2, p, `says ${says.measured} and ${says.estimated} %, the cells ${real.measured.toFixed(1)} and ${real.estimated.toFixed(1)}${legend ? '' : ` (${await page.evaluate(() => { const e = document.querySelector('#legends [data-legend=depthsource]'); return e ? `${e.getAttribute('aria-label')}, ${e.dataset.key}` : 'no legend'; })})`}`);
 }
 

@@ -81,7 +81,7 @@ Two things are the project's own and need replacing in a copy:
   imagery's coverage are read from the host named in `site/hosts.js`; a copy
   changes that one line. What the host must do:
   - serve, over HTTPS, the folders the data builds write, each as it is at the
-    host's root: `gebco-2026/`, `emodnet-2024/`, `depth-origins-2026-12/`, `seagrass-2025/`, `breakwaters-2026-12/`, `coverage-2026/` (no
+    host's root: `gebco-2026/`, `emodnet-2024/`, `depth-origins-2026-12-28/`, `seagrass-2025/`, `breakwaters-2026-12/`, `coverage-2026/` (no
     listing, no function, no key; content types are not needed: the page reads
     every file as bytes);
   - answer a file it does not have with 404 (or 403): the page reads that as
@@ -93,7 +93,7 @@ Two things are the project's own and need replacing in a copy:
   - not keep `coverage-2026/` cached for long, here or in browsers: it is
     replaced when rebuilt, and an old copy draws the old coverage. After a
     rebuild, clear any cached copies. `gebco-2026/`, `emodnet-2024/`,
-    `depth-origins-2026-12/`, `seagrass-2025/`, `breakwaters-2026-12/` and `cables-2022/` never change: a new release is a new folder, which the page is changed to read.
+    `depth-origins-2026-12-28/`, `seagrass-2025/`, `breakwaters-2026-12/` and `cables-2022/` never change: a new release is a new folder, which the page is changed to read.
 - **The data builds.** Each tool says how to run it at its top, and writes one
   folder (above) to copy to the host:
   - `tools/gebco.mjs`: GEBCO's grids, downloaded (about 11 GB) and built into
@@ -102,7 +102,7 @@ Two things are the project's own and need replacing in a copy:
     into two Zarr stores (2.9 GB), GEBCO's stores beside it; only
     `elevation.zarr` is published: `source.zarr` is read by the next;
   - `tools/origin.mjs`: how each of those depths was obtained, from both grids
-    built and what EMODnet says of each cell (about 1 GB downloaded): `depth-origins-2026-12/`;
+    built and what EMODnet says of each cell (about 1 GB downloaded): `depth-origins-2026-12-28/`;
   - `tools/seagrass.mjs`: EMODnet's seagrass product, downloaded and cut into
     tiles (needs `unzip`);
   - `tools/breakwaters.mjs`: OpenStreetMap's breakwaters and groynes, which

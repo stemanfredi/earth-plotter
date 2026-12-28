@@ -96,7 +96,10 @@ The word follows a depth to where its publisher took it from:
   least one delivered value in the cell, else estimated.
 - EMODnet names a **grid compiled by others** (GEBCO's of 2024, the Arctic's
   IBCAO): what GEBCO's type code says of the place, from the release of GEBCO that
-  holds the value.
+  holds the value. Where EMODnet flags the cell as interpolated and counts no value
+  in it (100,000 km², half of it Denmark's grid of 2024), estimated: GEBCO may have a
+  sounding there, but this depth is not it. (GEBCO's own grid of 2024 apart: EMODnet
+  flags all of it, and the code is of that very depth.)
 - The depth is **GEBCO's**: its type code.
 
 No information is never read as measured. An earlier version of the page

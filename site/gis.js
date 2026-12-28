@@ -27,7 +27,7 @@ export function gisExport({ map, layersOf, layerDrawn, kindOf, drawing, display,
     const z = map.getZoom(), queries = new Map();
     for (const l of layersOf[id] || []) {
       if (map.getSource(l.source)?.type !== 'vector' || !['line', 'fill', 'symbol'].includes(l.type) || l.layout?.['symbol-placement'] === 'line') continue;
-      if (!layerDrawn(l, z)) continue;
+      if (!layerDrawn(l, z) || l.metadata.data === false) continue; // (not the item's data: the base map's shore, drawn again over the paper)
       queries.set(JSON.stringify([l.source, l['source-layer'], l.filter]), l);
     }
     const pieces = [];

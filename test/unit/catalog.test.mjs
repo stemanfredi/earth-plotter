@@ -180,5 +180,5 @@ test('a box to tick: one of its item\'s two variants, and not the default', () =
 });
 
 test('GEBCO\'s type codes: each its class; land and no data none, a code nobody knows not stated', () => {
-  assert.deepEqual([10, 11, 15, 17, 48, 16, 40, 47, 70, 72, 99, 0, 127, NaN].map(classOfCode), [MEASURED, MEASURED, MEASURED, MEASURED, MEASURED, SATELLITE, ESTIMATED, ESTIMATED, UNSTATED, UNSTATED, UNSTATED, 0, 0, 0]);
+  assert.deepEqual([10, 11, 15, 17, 16, 40, 47, 48, 70, 72, 99, 0, 127, NaN].map(classOfCode), [MEASURED, MEASURED, MEASURED, MEASURED, SATELLITE, ESTIMATED, ESTIMATED, ESTIMATED, UNSTATED, UNSTATED, UNSTATED, 0, 0, 0]);
 });

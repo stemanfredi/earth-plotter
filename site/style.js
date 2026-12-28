@@ -191,7 +191,7 @@ function layers() {
     raster('depth-paper', 'depthsource'),
     // the shore over the paper, whose soft edge covers the land's half of the line under the water: a sea nobody measured
     // needs its coast most. The sea's polygons alone (a river's or a dock's edge with the sea is no shore)
-    { id: 'depthsource-shore', type: 'line', source: 'omt', 'source-layer': 'water', ...m('depthsource'), filter: ['==', ['get', 'class'], 'ocean'],
+    { id: 'depthsource-shore', type: 'line', source: 'omt', 'source-layer': 'water', metadata: { item: 'depthsource', data: false }, filter: ['==', ['get', 'class'], 'ocean'],
       layout: { 'line-join': 'round' }, paint: { 'line-color': C.coast, 'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.5, 12, 1.3] } },
     ...overlayLayers(['substrate']),
     ...Object.keys(GIBS).map((k) => raster(`gibs-${k}`, 'gibs', k)),

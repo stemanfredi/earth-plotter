@@ -545,6 +545,11 @@ await section('what the map says at rest: measured or not', async () => {
     return share;
   }).catch(String);
   check(inked[0] < 88 && inked[1] > 90, `drawn: ink along ${inked[0]} % of the broken isobaths, ${inked[1]} % of the solid ones ${typeof inked === 'string' ? inked : ''}`);
+  // the box under Isobaths unticked: every line solid, no legend of the two kinds, and the link says so
+  await cy.evaluate(() => document.querySelector('.item:has(#i-isobaths) .fcheck input').click());
+  await until(cy, () => /isobaths:plain/.test(decodeURIComponent(location.hash)));
+  const plain = await cy.evaluate(() => [map.getStyle().layers.filter((l) => l.id.startsWith('isobaths-broken')).every((l) => !map.getPaintProperty(l.id, 'line-dasharray')), !!document.querySelector('#legends canvas[data-legend=isobaths]'), decodeURIComponent(location.hash)]);
+  check(plain[0] && !plain[1] && /var=[^&]*isobaths:plain/.test(plain[2]) && !cy.errors.length, `the isobaths solid everywhere once asked (dashes gone ${plain[0]}, legend ${plain[1]}, ${plain[2].slice(-60)})`);
   await cy.close();
 });
 
@@ -1011,10 +1016,10 @@ await section('a saved area: served from it, online and without a connection; th
   await lp.goto(`${base}#v=6/39/8/0&on=chart,coastline,depth`);
   await lp.waitForFunction(() => window.map?.getLayer?.('water'), null, { timeout: 90000 }); // (not isStyleLoaded: false while a source is held back)
   // looked at all along, from the first moment: a source that has asked for no tile yet calls itself loaded
-  const waiting = await lp.evaluate(async () => { let seen = ''; for (const end = Date.now() + 2500; Date.now() < end;) { seen = JSON.stringify(map.getPaintProperty('water', 'fill-color')); if (/eefaff/.test(seen)) break; await new Promise((ok) => setTimeout(ok, 25)); } return seen; });
+  const waiting = await lp.evaluate(async () => { let seen = ''; for (const end = Date.now() + 2500; Date.now() < end;) { seen = JSON.stringify(map.getPaintProperty('water', 'fill-color')); if (/dceefa/.test(seen)) break; await new Promise((ok) => setTimeout(ok, 25)); } return seen; });
   hold = false;
-  const came = await until(lp, () => /eefaff/.test(JSON.stringify(map.getPaintProperty('water', 'fill-color'))), null, 30000);
-  check(!/eefaff/.test(waiting) && came, `the sea while its depths are awaited: no depth's colour (${waiting}); once they are in, the shore's (${came})`);
+  const came = await until(lp, () => /dceefa/.test(JSON.stringify(map.getPaintProperty('water', 'fill-color'))), null, 30000);
+  check(!/dceefa/.test(waiting) && came, `the sea while its depths are awaited: no depth's colour (${waiting}); once they are in, the shore's (${came})`);
   await lctx.close();
   setSwVersion(null);
   await actx.close();

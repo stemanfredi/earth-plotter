@@ -119,13 +119,13 @@ const raster = (id, item, variant) => ({ id, type: 'raster', source: id, ...m(it
 
 // Positive elevations stay transparent so land is never tinted from the DEM: clip.js sends land
 // far above the sea and water without a depth source as NO_DEPTH_M (grey, from the surface up to that), or
-// NO_DEPTH_HATCH_M (its hatch). Each colour from its depth to the next one's, a hard edge between (a
+// NO_DEPTH_HATCH_M (its hatch). bands: each colour from its depth to the next one's, a hard edge between (a
 // change over 0.4 % of the depth: the ramp is interpolated), EDGE_M deeper, where the isobath of that depth is
-// drawn.
-export function depthRamp(stops) {
+// drawn; else they blend.
+export function depthRamp(stops, bands = false) {
   const deepest = stops.at(-1)[1], up = [...stops].reverse();
   return ['interpolate', ['linear'], ['elevation'], -11000, deepest,
-    ...up.flatMap(([d, c], k) => (d ? [-(d + EDGE_M), c, -(d + EDGE_M) + d * 0.004, up[k + 1][1]] : [])), -0.05, stops[0][1],
+    ...up.flatMap(([d, c], k) => (!d ? [] : bands ? [-(d + EDGE_M), c, -(d + EDGE_M) + d * 0.004, up[k + 1][1]] : [-d, c])), -0.05, stops[0][1],
     0, C.noDepth, NO_DEPTH_M, C.noDepth, NO_DEPTH_HATCH_M, NO_DEPTH_HATCH, 2 * NO_DEPTH_M, NO_DEPTH_HATCH, 2 * NO_DEPTH_M + 0.1, 'rgba(255,255,255,0)'];
 }
 

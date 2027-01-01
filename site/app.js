@@ -1,6 +1,6 @@
 import * as maplibregl from './vendor/maplibre-gl.mjs';
 import mlcontour from './vendor/maplibre-contour.mjs';
-import { GROUPS, ITEMS, isBase, EOX_YEARS, eoxKey, GIBS, DEM_TILES, DEM_SEA_MAX, DEPTH_DATA_MAX, DEM_LAND_MAX, OMT_TILEJSON, DEPTH_SCHEMES, CLASS_WORDS, UNSTATED, KINDS_MIN, PAPER, LAND_BY_PAPER, NO_DEPTH, NO_DEPTH_HATCH, NO_DEPTH_WORDS, DENSITY, gibsTiles, gibsDomainUrl, domainEnd, densityTiles, CMEMS, CMEMS_DEPTHS, CLASS_LABELS, EMODNET_AREA, EUROPE, GRIDS, SEAGRASS, BREAKWATERS, CABLES } from './catalog.js';
+import { GROUPS, ITEMS, isBase, EOX_YEARS, eoxKey, GIBS, DEM_TILES, DEM_SEA_MAX, DEPTH_DATA_MAX, DEM_LAND_MAX, OMT_TILEJSON, DEPTH_SCHEMES, DEPTH_BANDS, CLASS_WORDS, UNSTATED, KINDS_MIN, PAPER, LAND_BY_PAPER, NO_DEPTH, NO_DEPTH_HATCH, NO_DEPTH_WORDS, DENSITY, gibsTiles, gibsDomainUrl, domainEnd, densityTiles, CMEMS, CMEMS_DEPTHS, CLASS_LABELS, EMODNET_AREA, EUROPE, GRIDS, SEAGRASS, BREAKWATERS, CABLES } from './catalog.js';
 import { buildStyle, depthRamp, OPACITY_PROP, SEA_PICTURES, LOCATION_LAYERS, INK, ATTR_EMODNET, SEA_SOURCES, ISOBATH_DASH, coastWidth, FILL_EDGE_PX, cableWidth, CABLE_CASING_PX } from './style.js';
 import { cmemsTile, partTimes, partLevels, domainOf, cmemsLegend, partIn } from './cmems.js';
 import { workerClipper } from './clip.js';
@@ -312,6 +312,7 @@ function applyItem(id) {
     const vis = on && (!l.metadata.variant || l.metadata.variant === drawnVariant(id))
       && (!baseOf(l) || state.on.has(baseOf(l))); // e.g. depth shading only over the chart base
     map.setLayoutProperty(l.id, 'visibility', vis ? 'visible' : 'none');
+    if (l.id.startsWith('isobaths-broken')) map.setPaintProperty(l.id, 'line-dasharray', state.variant.isobaths === 'kinds' ? ISOBATH_DASH : undefined); // else solid, as the others
     const prop = OPACITY_PROP[l.type];
     if (it.opacity != null && prop) map.setPaintProperty(l.id, prop, state.opacity[id] * (l.metadata.opacity ?? 1)); // a layer drawn lighter than its item
   }
@@ -351,12 +352,12 @@ function depthsCame() {
 for (const type of ['sourcedata', 'sourcedataloading']) map.on(type, (e) => { if (e.sourceId !== 'dem-sea') return; depthSeen ||= e.tile?.state === 'loaded'; if (ready) depthsCame(); });
 // the depth colour scheme is the Depth shading item's variant
 const depthStops = () => DEPTH_SCHEMES[state.variant.depth];
-const depthPaint = () => depthRamp(depthStops());
+const depthPaint = () => depthRamp(depthStops(), DEPTH_BANDS.has(state.variant.depth));
 // Isobaths and their labels in what reads on what is under them: the topmost picture decides.
 //   a colour picture (Ocean data, densities, Only what was measured): dark ink, the one colour that
 //     reads across their scales, which run from dark blue to yellow and red
 //   satellite: light, on a dark halo
-//   atlas shading: a quiet blue-grey over its blues, darker from 200 m, white from 2000 m
+//   atlas shading: navy over its blues down to 1000 m, white from 2000 m
 //   nautical shading, all pale in the deep: the quiet blue-grey
 //   white water: the style's blue
 const LIGHT_HALO = 'rgba(255,255,255,0.9)', SOFT_HALO = 'rgba(255,255,255,0.55)', DARK_HALO = 'rgba(8,16,24,0.85)';
@@ -364,7 +365,7 @@ const byDepth = (shallow, ...steps) => ['step', ['abs', ['get', 'ele']], shallow
 const ISOBATH_INK = {
   picture: { line: 'rgba(43,58,70,0.7)', text: INK, halo: LIGHT_HALO },
   sat: { line: '#bfe0ff', text: '#cfe6ff', halo: DARK_HALO },
-  atlas: { line: byDepth('#41637c', 200, '#234762', 2000, '#eef6fc'), text: byDepth('#223f58', 200, '#14304a', 2000, '#ffffff'), halo: byDepth(SOFT_HALO, 2000, 'rgba(20,45,80,0.7)') },
+  atlas: { line: byDepth('#41637c', 200, '#22436a', 2000, '#ffffff'), text: byDepth('#22436a', 2000, '#ffffff'), halo: byDepth(SOFT_HALO, 2000, 'rgba(20,45,80,0.7)') },
   nautical: { line: '#5f7f99', text: '#3f5d78', halo: SOFT_HALO },
 };
 const PICTURES = new Set(SEA_PICTURES); // drawn above the depths' layers (style.js)
@@ -518,7 +519,7 @@ const KINDS = {
   gebco: {
     // the depth shading's legend: while the chart is under it
     legend: () => (state.on.has('chart') ? { key: `${state.variant.depth}|${depthGrids()}`,
-      paint: (el) => drawRamp(el, 'Depth shading', `m · ${depthGrids()}`, depthStops(), 'metres', { colour: NO_DEPTH, hatch: NO_DEPTH_HATCH, label: NO_DEPTH_WORDS }, true) } : null),
+      paint: (el) => drawRamp(el, 'Depth shading', `m · ${depthGrids()}`, depthStops(), 'metres', { colour: NO_DEPTH, hatch: NO_DEPTH_HATCH, label: NO_DEPTH_WORDS }, DEPTH_BANDS.has(state.variant.depth)) } : null),
     // the grids it draws: GEBCO's cells, and the depths as drawn in European seas (the page's store of
     // EMODnet's grid) where the view meets its area and its grid is the one read there; each left out on its own
     values: (it, box) => [gebcoValues(box), ...(it.at.grid !== 'gebco' && EMODNET_AREA.some((a) => meets(box, a)) ? [emodnetValues(box)] : [])],
@@ -527,7 +528,7 @@ const KINDS = {
   // are or are not: the broken one is what charts call an approximate contour
   isobaths: {
     legend() {
-      if (map.getZoom() < KINDS_MIN) return null;
+      if (map.getZoom() < KINDS_MIN || state.variant.isobaths !== 'kinds') return null;
       const ink = isobathInk(), first = (c) => (typeof c === 'string' ? c : first(c[2])); // an ink that changes with the zoom or the depth: the shallows'
       const sample = { line: true, colour: first(ink.line), width: 1, ...(ink === ISOBATH_INK.sat && { casing: '#3a4c5c' }) }; // Satellite's light ink, on the dark it is drawn over
       const rows = [{ label: 'on measured depths', ...sample }, { label: 'approximate', ...sample, dash: ISOBATH_DASH.map((d) => d * 0.8) }]; // (the lines are about 0.8 px wide)

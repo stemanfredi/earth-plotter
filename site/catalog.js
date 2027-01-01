@@ -333,7 +333,7 @@ export const CMEMS_DEPTHS = [0, 10, 20, 50, 100, 200, 500, 1000];
 // europe: its data covers European seas only (its name says so): greyed out, no legend, while the view is elsewhere (EUROPE).
 // opacity: default value of the item's slider (absent = no slider).
 // variants: alternatives inside one item; only the chosen variant's layers draw.
-// tick: of two variants, the one that only adds to the other: a box to tick, not a menu.
+// tick: of two variants, the one that only adds to the other: a box to tick, not a menu; ticked at first if it is the first.
 // section: in the Ocean data group, the heading its entries go under in the menus.
 export const GROUPS = [
   // the foundation first (the base, the sea's depths and marks, then what is known of its bed), then what lies on it, then what is written over it
@@ -398,8 +398,9 @@ export const ITEMS = [
   { id: 'depthsource', group: 'sea', label: 'Only what was measured', opacity: 1, kind: 'origin',
     info: { src: 'GEBCO 2026 type identifier grid (GEBCO Compilation Group); in European seas EMODnet Bathymetry\'s DTM 2024: the survey each cell names, its flag of interpolated cells and its count of values', lic: `${GEBCO_LIC} · EMODnet: CC BY 4.0`, res: 'The depths\' colours where they were measured, paper where they were not, worldwide. Measured: echo sounders, lidar, soundings. From a satellite image: read from the water\'s colour, a few metres at most, and less in turbid water, where a 10 m harbour can read 3 m. Estimated: interpolated, or predicted from satellite gravity. Not stated: taken from another grid that does not say. In European seas a cell is measured where EMODnet names a survey and has a value of it in the cell; where EMODnet took its depth from another grid, GEBCO\'s account of the place, but estimated where EMODnet interpolated it with no value in the cell. The shares in the legend are of the sea as drawn. Counted on the grids\' own cells at every zoom: a ship\'s track thinner than a pixel is drawn as faint as it is thin. A measured cell is a mean too: rocks smaller than it are not there. GEBCO\'s codes go in the GIS export', url: 'https://www.gebco.net', more: DEPTHS_DOC } },
   { id: 'isobaths', group: 'sea', label: 'Isobaths', on: true, opacity: 1, minzoom: 2, kind: 'isobaths',
+    variants: { kinds: 'Broken where approximate', plain: 'Solid everywhere' }, tick: 'kinds',
     info: { src: 'Contoured in your browser from the depth shading\'s depths: GEBCO 2026, and EMODnet 2024 in European seas (maplibre-contour)', lic: 'As GEBCO and EMODnet', res: 'At the depths nautical charts use, more of them as you zoom in: 3000 and 5000 m from zoom 2, down to 5 m from zoom 10. An isobath is never measured itself: it is traced between depths. From zoom 6 it is solid where at least half of the cells in a square of 16 px round it were measured, broken, an approximate contour, elsewhere (depths estimated, read from a satellite image, or not stated); stretches under 24 px take their neighbours\' kind; to zoom 9, broken rings under 24 px across are left out. Solid lines too are as coarse as the grid beneath: a cell is a mean over about 460 m worldwide (about 115 m in European seas), and rocks smaller than it are not there. Cut to the OSM coastline, so the lines end on the shore. Not for navigation', url: 'https://github.com/onthegomap/maplibre-contour', more: DEPTHS_DOC } },
-  { id: 'searelief', group: 'sea', label: 'Seabed relief', on: true, opacity: 0.45,
+  { id: 'searelief', group: 'sea', label: 'Seabed relief', opacity: 0.45,
     info: { src: 'Shaded in your browser from the depth shading\'s depths: GEBCO 2026, and EMODnet 2024 in European seas', lic: 'As GEBCO and EMODnet', res: 'As fine as the depths beneath, worldwide. The grids\' own scars are in it: ship tracks, the edges of surveys. Above zoom 12 magnified, not finer', url: 'https://www.gebco.net', more: DEPTHS_DOC } },
   { id: 'seamarks', group: 'sea', label: 'Seamarks', minzoom: SEAMARKS_MIN, opacity: 1,
     info: { src: 'OpenSeaMap seamark overlay', lic: 'CC BY-SA 2.0 · OpenSeaMap contributors', res: 'Crowd-sourced; completeness varies. Not an official chart', url: 'https://openseamap.org' } },
@@ -522,15 +523,15 @@ export const ITEMS = [
     info: { src: 'Computed in your browser (WGS 84)', lic: '—', res: 'Spacing adapts to zoom, down to 1′. With the map north-up, longitudes are labelled along the top edge and latitudes along the left', url: '' } },
 ];
 
-// Depth colour schemes ([depth m, colour] stops, shared by the depth shading and its legend), drawn in bands: each colour from its
-// depth to the next one's, their edges on isobaths. atlas: darker = deeper, as on atlases and ocean maps (default); each step is as
-// large to the eye as the next, from the shallows on. nautical: darker = shallower, as on nautical charts (IHO S-52), where
-// shallow water is the hazard. No green in either: on charts it is the ground that dries.
+// Depth colour schemes ([depth m, colour] stops, shared by the depth shading and its legend). atlas: darker = deeper, as on atlases and
+// ocean maps (default), blended, so that gentle shapes show (the banks of the North Sea; flat steps lost them). nautical: darker =
+// shallower, as on nautical charts (IHO S-52), where shallow water is the hazard, and in bands as there, each colour from its depth to
+// the next one's, their edges on isobaths. No green in either: on charts it is the ground that dries.
 export const DEPTH_SCHEMES = {
-  atlas: [[0, '#eefaff'], [5, '#dff1fa'], [10, '#d0e8f5'], [20, '#c1dff1'], [50, '#b2d5eb'], [100, '#a1c9e4'], [200, '#8db9d9'], [500, '#78a7cd'],
-    [1000, '#6395bf'], [2000, '#4e82b1'], [4000, '#3e6e9d'], [6000, '#2f5a8a']],
+  atlas: [[0, '#dceefa'], [5, '#cfe6f7'], [20, '#bcdbf2'], [50, '#a5cdec'], [200, '#86b9e2'], [2000, '#5189c4'], [6000, '#335f97']],
   nautical: [[0, '#3f9fdc'], [2, '#63b7ec'], [5, '#86caf3'], [10, '#a9daf8'], [20, '#c6e7fb'], [50, '#def1fc'], [200, '#e9f5fd'], [2000, '#eef8fe']],
 };
+export const DEPTH_BANDS = new Set(['nautical']);
 // Isobaths, in one table: the depths nautical charts draw contours at (INT 1), each from the map
 // zoom it first shows at. Zooming in adds lines and never takes one away; shallow water first, where
 // draught and anchoring matter (5–50 m), then the shelf (100) and its edge (200); deep water stays

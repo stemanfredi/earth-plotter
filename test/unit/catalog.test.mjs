@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, ITEMS, EOX_YEARS, DEPTH_SCHEMES, NO_DEPTH, NO_DEPTH_HATCH, NO_DEPTH_M, NO_DEPTH_HATCH_M, EDGE_M, DEPTH_LEVELS, classOfCode, MEASURED, SATELLITE, ESTIMATED, UNSTATED, DEM_TILES, domainEnd, gibsDomainUrl, CMEMS, drawsOf, DENSITY, densityTiles } from '../../site/catalog.js';
+import { GROUPS, ITEMS, EOX_YEARS, DEPTH_SCHEMES, DEPTH_BANDS, NO_DEPTH, NO_DEPTH_HATCH, NO_DEPTH_M, NO_DEPTH_HATCH_M, EDGE_M, DEPTH_LEVELS, classOfCode, MEASURED, SATELLITE, ESTIMATED, UNSTATED, DEM_TILES, domainEnd, gibsDomainUrl, CMEMS, drawsOf, DENSITY, densityTiles } from '../../site/catalog.js';
 import { cmemsStyle } from '../../site/cmems.js';
 import { buildStyle, depthRamp, SEA_PICTURES } from '../../site/style.js';
 import { CSP_HOSTS } from '../../tools/deps.mjs';
@@ -82,16 +82,17 @@ test('depth schemes: ascending depths; atlas darkens with depth, nautical lighte
   const L = (name) => DEPTH_SCHEMES[name].map(([, c]) => luminance(c));
   assert.ok(L('atlas').every((v, i, a) => i === 0 || v < a[i - 1]), 'atlas must get darker with depth');
   assert.ok(L('nautical').every((v, i, a) => i === 0 || v > a[i - 1]), 'nautical must get lighter with depth');
-  for (const name in DEPTH_SCHEMES) for (const [d] of DEPTH_SCHEMES[name].slice(1)) assert.ok(d === 2 || DEPTH_LEVELS.includes(d), `${name}: a band's edge at ${d} m, where no isobath is`);
+  for (const name of DEPTH_BANDS) for (const [d] of DEPTH_SCHEMES[name].slice(1)) assert.ok(d === 2 || DEPTH_LEVELS.includes(d), `${name}: a band's edge at ${d} m, where no isobath is`);
 });
 
 test('depthRamp: elevations ascending, a band\'s edge where the isobath of its depth is traced, unknown water grey right above the surface and its hatch darker, land clear', () => {
   for (const [name, stops] of Object.entries(DEPTH_SCHEMES)) {
-    const ramp = depthRamp(stops).slice(3), at = ramp.filter((_, i) => !(i % 2)), colour = Object.fromEntries(at.map((e, i) => [e, ramp[2 * i + 1]]));
+    const ramp = depthRamp(stops, DEPTH_BANDS.has(name)).slice(3), at = ramp.filter((_, i) => !(i % 2)), colour = Object.fromEntries(at.map((e, i) => [e, ramp[2 * i + 1]]));
     assert.ok(at.every((e, i) => !i || e > at[i - 1]), `${name}: ${at.join(' ')}`);
     assert.equal(colour[0], NO_DEPTH);
     assert.ok(colour[NO_DEPTH_M] === NO_DEPTH && colour[NO_DEPTH_HATCH_M] === NO_DEPTH_HATCH && colour[at.at(-1)] === 'rgba(255,255,255,0)', name);
-    for (const [k, [d, c]] of stops.entries()) if (d) assert.deepEqual([colour[-(d + EDGE_M)], colour[-(d + EDGE_M) + d * 0.004]], [c, stops[k - 1][1]], `${name} ${d}`);
+    if (!DEPTH_BANDS.has(name)) for (const [d, c] of stops) { if (d) assert.equal(colour[-d], c, `${name} ${d}`); }
+    else for (const [k, [d, c]] of stops.entries()) if (d) assert.deepEqual([colour[-(d + EDGE_M)], colour[-(d + EDGE_M) + d * 0.004]], [c, stops[k - 1][1]], `${name} ${d}`);
   }
 });
 
@@ -172,10 +173,10 @@ test('every address on our data host is in DATA_HOST, which the weekly data chec
   for (const d of catalog.DATA_HOST) assert.ok(['zarr', 'tiles'].includes(d.kind) && d.name, `${d.url}: a name and a kind the check knows`);
 });
 
-test('a box to tick: one of its item\'s two variants, and not the default', () => {
+test('a box to tick: one of its item\'s two variants', () => {
   for (const it of ITEMS.filter((i) => i.tick)) {
     const keys = Object.keys(it.variants);
-    assert.deepEqual([keys.length, keys[1]], [2, it.tick], it.id);
+    assert.deepEqual([keys.length, keys.includes(it.tick)], [2, true], it.id);
   }
 });
 

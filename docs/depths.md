@@ -139,6 +139,8 @@ layer agree with the grids' own cells, at places known and at random.
   and closed ones smaller than 24 pixels are left out; to zoom 9 the same of those
   not measured, too short for two dashes. Where how a depth was measured could
   not be read, the line is broken and the legend says so.
+  A box under *Isobaths* (*Broken where approximate*, ticked at first) draws them all
+  solid instead.
 - **Only what was measured, at every zoom.** The depths' colours where they were
   measured, paper where they were not, and in the legend how much of the sea
   in view is which. It is the picture for the oceans, where the lines say
@@ -203,7 +205,7 @@ zoomed in: 3000 and 5000 m from zoom 2 (ridges, trenches, abyssal plains);
 from zoom 6; 10, 30, 300, 1500 and 2500 m from zoom 8; 5 m from zoom 10.
 They are traced on the depths as the grids have them, to zoom 12 (about 38 m
 per pixel), half a metre deeper than their name: GEBCO is in whole metres, and on a flat shelf
-a line at exactly 20 m would follow the edges of its cells. The bands of colour change at the same
+a line at exactly 20 m would follow the edges of its cells. The nautical colours change at the same
 half metre, so that a colour's edge lies on its isobath. They are cut to the coastline as the base map draws it at each zoom;
 above zoom 14 both are magnified together. The depth shading and the relief go on
 too, cut to the coastline of each zoom to 14: above zoom 12 they are magnified, not
